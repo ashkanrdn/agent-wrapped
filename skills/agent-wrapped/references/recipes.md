@@ -2,10 +2,10 @@
 
 Set `SKILL_DIR` to the installed directory that contains SKILL.md. Run the commands from the project.
 
-## Preview a single project
+## Make a small video for a single project
 
 ```sh
-uv run "$SKILL_DIR/scripts/wrapped.py" --root "$PWD" --preview --out ./artifacts/first-look
+uv run "$SKILL_DIR/scripts/wrapped.py" --root "$PWD" --width 640 --fps 12 --out ./artifacts/first-look.mp4
 ```
 
 ## Combine projects and set display names
@@ -19,7 +19,7 @@ Store a local aliases file outside the published folder.
 ```sh
 uv run "$SKILL_DIR/scripts/wrapped.py" --year 2025 --tz Europe/Paris \
   --root "$HOME/code/client-repo" --root "$HOME/code/personal-web" \
-  --aliases "$HOME/wrapped-aliases.json" --out ./artifacts/recap-2025
+  --aliases "$HOME/wrapped-aliases.json" --out ./artifacts/recap-2025.mp4
 ```
 
 ## Add your pull requests
@@ -36,12 +36,17 @@ For an authorized live lookup, use `--github owner/first --github owner/second` 
 
 Edit the source in a personal clone. Change `palette` in assets/story.js for the ink, paper and highlight colors. The page calls define the visual weight, gaze path, label and duration. Keep scene IDs stable. Pages appear only when their inputs exist. The renderer computes each timestamp from the selected pages.
 
-Use the same scene clock in a custom script. Load index.html in a local browser with `?t=0`. The following browser JavaScript returns the slide plan and draws the third slide at its reading position.
+To include the skill in another script, pass an explicit output filename and check the process exit code.
 
-```js
-const plan = await window.ready;
-const page = plan.pages[2];
-const pngBase64 = window.still(page.at, 1920, 'image/png');
+```python
+import os
+import subprocess
+from pathlib import Path
+
+script = Path(os.environ["SKILL_DIR"]) / "scripts" / "wrapped.py"
+video = Path("artifacts/my-year.mp4")
+subprocess.run(["uv", "run", script, "--root", Path.cwd(), "--out", video], check=True)
+print(video.resolve())
 ```
 
-The output timeline.json records chapter timestamps, captions, image names and visualization descriptions. Add a chapter by using `page()` in story.js, then attach marks and optional background and foreground drawing functions. The player, deck, contact sheet and video consume that same list.
+Export `SKILL_DIR` before running the Python snippet. A second run with the same explicit filename stops to protect the existing video.

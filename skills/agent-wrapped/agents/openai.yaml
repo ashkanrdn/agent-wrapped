@@ -1,4 +1,4 @@
 interface:
   display_name: "Agent Wrapped"
-  short_description: "Turn local coding activity into a film and slide deck"
-  default_prompt: "Use $agent-wrapped to turn my local coding activity into an animated recap, an MP4 and slides."
+  short_description: "Turn local coding activity into one animated MP4"
+  default_prompt: "Use $agent-wrapped to turn my local coding activity into a single animated MP4."

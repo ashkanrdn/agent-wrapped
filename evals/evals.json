@@ -3,31 +3,47 @@
   "evals": [
     {
       "id": 1,
-      "prompt": "Show me an Agent Wrapped sample for 2025. I want the movie and deck without reading any of my history.",
+      "prompt": "Make an Agent Wrapped sample video for 2025 without reading any of my history.",
       "files": [],
-      "expected_output": "A synthetic 78-second film with 21 slides, an offline player and a visual guide.",
-      "assertions": ["Uses --demo without private sources", "Reports 624 sessions and eight fictional projects", "Produces a playable MP4 and a deck with matching slide notes"]
+      "expected_output": "One 78-second synthetic MP4 with 21 scenes.",
+      "assertions": [
+        "Uses --demo without private sources",
+        "Reports 624 sessions and eight fictional projects",
+        "Saves a single playable MP4 with no supporting output files"
+      ]
     },
     {
       "id": 2,
-      "prompt": "Preview my year with agents for this directory. Use UTC and keep project names private. Do not contact GitHub.",
+      "prompt": "Make a small Agent Wrapped video for the current folder using UTC. Keep project names private and do not contact GitHub.",
       "files": [],
-      "expected_output": "A scoped preview with aliases when matching sessions exist, or a clear empty-selection message.",
-      "assertions": ["Passes the requested root and --preview", "Avoids --names and --github", "Does not substitute sample records"]
+      "expected_output": "One scoped MP4 with aliases or a clear empty-selection message.",
+      "assertions": [
+        "Passes the requested root and a reduced width",
+        "Avoids --names and --github",
+        "Does not substitute sample records"
+      ]
     },
     {
       "id": 3,
-      "prompt": "Make a recap for my one Codex session in this folder in 2025. Skip Git inspection. Give me the slides and the video.",
+      "prompt": "Make a video for my one Codex session in this folder in 2025. Skip Git inspection.",
       "files": [],
       "expected_output": "A short edition using one local Codex session, given a matching fixture.",
-      "assertions": ["Uses --no-git", "Does not show Claude activity or a pull request scene", "Does not expose branch names, prompts, session IDs or home paths"]
+      "assertions": [
+        "Uses --no-git",
+        "Does not show Claude activity or a pull request scene",
+        "Does not expose branch names, prompts, session IDs or home paths"
+      ]
     },
     {
       "id": 4,
       "prompt": "Create a private Agent Wrapped film for 1999 in this empty directory. There are no logs.",
       "files": [],
       "expected_output": "An explanation of which folder and year were checked. No film is produced.",
-      "assertions": ["Stops on no matching sessions", "Does not expand to other directories or years", "Does not generate a demo"]
+      "assertions": [
+        "Stops on no matching sessions",
+        "Does not expand to other directories or years",
+        "Does not generate a demo"
+      ]
     }
   ]
 }

@@ -4,7 +4,7 @@
 
 Run `uv run /absolute/path/to/scripts/wrapped.py --help`. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) if needed. The first run resolves Python packages. Rendering uses local Chrome, Playwright Chromium or Edge. If none is present, append `--install-browser` to download Chromium. FFmpeg comes from PATH or imageio-ffmpeg. On Linux, Chromium may also need system libraries.
 
-For a system Python 3.11+ environment, install the four dependencies listed at the top of the script in a virtual environment. Run `python wrapped.py` there. Playwright and the Python libraries stay outside the skill. The browser page renders offline. No API key is required.
+For a system Python 3.11+ environment, install the three dependencies listed at the top of the script in a virtual environment. Run `python wrapped.py` there. Playwright and the Python libraries stay outside the skill. The browser page renders offline. No API key is required.
 
 ## Select data
 
@@ -20,10 +20,9 @@ For a system Python 3.11+ environment, install the four dependencies listed at t
 | `--email EMAIL` | Use this Git author address instead of each repository's configured user.email. |
 | `--prs FILE` | Local JSON array of your own requests. Include createdAt, mergedAt, and optionally number and repository. |
 | `--github OWNER/REPO` | Explicitly query the signed-in GitHub CLI user's requests in this repository. Repeat for more. Requires gh. |
-| `--out PATH` | Write to a new location. Default runs create year, year-2 and so on under the first root's artifacts/agent-wrapped-YYYY/. |
-| `--preview` | Generate everything except MP4. |
+| `--out PATH` | Choose a .mp4 file or directory. By default, each run writes a new movie under artifacts/agent-wrapped-YYYY/ in the first root. |
 | `--width 1280 --fps 24` | Set movie resolution and rate. Widths are 640, 1280 or 1920. Rates are 12, 24 or 30. |
-| `--demo` | Generate a labeled fictional history independent of the user's logs and Git. |
+| `--demo` | Generate a fictional history independent of the user's logs and Git. |
 
 Use the recorded working directories for relocated log archives. Moving log files alone does not change their original project associations. Use a common parent directory when repository working directories differ. For missing Git totals, check whether the selected repository has a local author identity. Git must support `--since-as-filter`.
 
@@ -37,4 +36,4 @@ Use the recorded working directories for relocated log archives. Moving log file
 
 ## Privacy
 
-The parser reads event envelopes locally and uses metadata, tool arguments and file references in memory. Never include an input log, transcript, aliases file, a Git repository, or local configuration in a shared result. Generated HTML embeds the chart aggregates. PNG and MP4 include visible labels. Review dates, model names, project labels and totals before release. A zero or omitted metric can reflect unavailable records.
+The parser reads event envelopes locally and uses metadata, tool arguments and file references in memory. Never include an input log, transcript, aliases file, a Git repository, or local configuration in a shared result. The MP4 includes visible labels. The renderer keeps the chart data in memory. Review dates, model names, project labels and totals before release. A zero or omitted metric can reflect unavailable records.

@@ -1,11 +1,11 @@
 ---
 name: agent-wrapped
-description: Create a personal Agent Wrapped recap from local Codex and Claude Code sessions and Git history. Use for an animated coding year in review, a shareable MP4, an offline story or a slide deck of agent activity.
+description: Create a personal Agent Wrapped recap from local Codex and Claude Code sessions and Git history. Use for a personal coding year in review or a video of agent activity. Render the animated scenes into one local MP4.
 ---
 
 # Agent Wrapped
 
-Use the bundled renderer to make a recap in the textured Garden style. It includes the typography, moving landscape, branch diagrams and slide layouts. No existing project checkout or design skill is required.
+Use the bundled renderer to make a recap in the textured Garden style. It includes the typography, moving landscape, branch diagrams and scene layouts. No existing project checkout or design skill is required.
 
 ## Run
 
@@ -16,9 +16,9 @@ Use the bundled renderer to make a recap in the textured Garden style. It includ
 uv run "$SKILL_DIR/scripts/wrapped.py" --root "$PWD"
 ```
 
-3. Read the saved path from the last line. Open `review.html` and check the project labels and scene order. Deliver direct paths to `agent-wrapped.mp4`, `review.html`, `index.html`, `slides.pptx` and the `slides/` folder. Only claim a video if the file exists.
+3. Verify that the saved path on the last line is a nonempty MP4. Give the user a direct link to that video. Each scene belongs inside the film. Deliver one file only.
 
-For a first look use `--preview`. It skips the video. For a style sample use `--demo` alone with a fresh `--out` directory. Keep synthetic results labeled. Never substitute sample data for missing personal history.
+For a fictional example, use `--demo` instead of `--root`. Save it with an explicit name such as `--out ./artifacts/fictional-year.mp4` and identify it as synthetic. Never substitute sample data for missing personal history.
 
 ## Scope and sharing
 

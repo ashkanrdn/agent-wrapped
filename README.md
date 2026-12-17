@@ -1,10 +1,10 @@
 # Agent Wrapped
 
-Turn your local Codex and Claude Code history into a short film and a slide deck. Follow the year from the first session to a garden of projects. Lines grow into Git branches. Commits fill a Voronoi landscape.
+Turn your local Codex and Claude Code history into one short film. Follow the year from the first session to a garden of projects. Lines grow into Git branches. Commits fill a Voronoi landscape.
 
-[![Six frames showing sessions, active days, branches, commits, pull requests and the final island](https://github.com/ashkanrdn/agent-wrapped/releases/download/v1.0.0/sample.jpg)](https://github.com/ashkanrdn/agent-wrapped/releases/download/v1.0.0/sample.mp4)
+[![Six frames showing sessions, active days, branches, commits, pull requests and the final island](https://github.com/ashkanrdn/agent-wrapped/releases/download/v1.0.1/sample.jpg)](https://github.com/ashkanrdn/agent-wrapped/releases/download/v1.0.1/sample.mp4)
 
-[Download the sample film](https://github.com/ashkanrdn/agent-wrapped/releases/download/v1.0.0/sample.mp4) · [View the 21 slides](https://github.com/ashkanrdn/agent-wrapped/releases/download/v1.0.0/sample.pptx) · [Get the skill ZIP](https://github.com/ashkanrdn/agent-wrapped/releases/download/v1.0.0/agent-wrapped.zip)
+[Download the sample film](https://github.com/ashkanrdn/agent-wrapped/releases/download/v1.0.1/sample.mp4) · [Get the skill ZIP](https://github.com/ashkanrdn/agent-wrapped/releases/download/v1.0.1/agent-wrapped.zip)
 
 The 78-second sample uses eight fictional projects. Your film adapts to your data. It skips scenes without supporting records.
 
@@ -18,7 +18,7 @@ npx skills add https://github.com/ashkanrdn/agent-wrapped --skill agent-wrapped
 
 Open a new agent session in that folder and ask it to make your recap.
 
-> Use Agent Wrapped for this folder and its subfolders this year. Keep project names private. Make the MP4 and slides.
+> Use Agent Wrapped for this folder and its subfolders this year. Keep project names private. Make one MP4.
 
 In Codex you can name `$agent-wrapped` directly. In Claude Code use `/agent-wrapped`. You can also unzip the skill and point your agent at its [SKILL.md](skills/agent-wrapped/SKILL.md).
 
@@ -37,26 +37,20 @@ uv run "$WRAPPED" --root "$PWD"
 To see the style without reading any history, run the following command after setting `WRAPPED`.
 
 ```sh
-uv run "$WRAPPED" --demo --year 2025 --out ./artifacts/fictional-year
+uv run "$WRAPPED" --demo --year 2025 --out ./artifacts/fictional-year.mp4
 ```
 
-Use `--preview` to skip video encoding. You can combine directories and choose a timezone.
+You can combine directories, choose a timezone and set the filename.
 
 ```sh
-uv run "$WRAPPED" --root "$HOME/code" --root "$HOME/design" --year 2025 --tz Europe/Paris --preview
+uv run "$WRAPPED" --root "$HOME/code" --root "$HOME/design" --year 2025 --tz Europe/Paris --out ./artifacts/my-year.mp4
 ```
 
-## What you get
+## One movie
 
-Open `review.html` in the output folder. Select any slide to jump to that moment in the interactive film. Each run gets a fresh directory under `artifacts/agent-wrapped-YYYY/` in the first selected folder.
+The only output is a silent H.264 MP4. The film defaults to 1920 × 1080 at 30 fps. For a smaller movie add `--width 1280 --fps 24`.
 
-| File | Contents |
-| --- | --- |
-| `agent-wrapped.mp4` | Silent H.264 film, 1920 × 1080 at 30 fps by default |
-| `slides.pptx` and `slides/` | Full-frame picture slides with speaker notes and individual PNG files |
-| `index.html` | Offline player with chapter controls, scrubbing and frame stepping |
-| `review.html` and `preview.jpg` | Slide guide, monthly counts and a contact sheet |
-| `SCRIPT.md`, `summary.json` and `timeline.json` | Narration cues, aggregate data, timings and a description of each visualization |
+Look for `artifacts/agent-wrapped-YYYY/agent-wrapped.mp4` under the first selected folder. Repeat runs add a number to the filename. An explicit `--out` filename must be available.
 
 ## What stays local
 
@@ -64,14 +58,14 @@ The collector reads local JSONL files under `~/.codex/sessions`, `~/.codex/archi
 
 The story can include activity days, models, skills, subagents, project rankings, branches, commits and code changes. Git counts use the configured author email. A commit can include work you did without an agent. The branch diagrams illustrate observed branch counts. They do not reconstruct Git ancestry.
 
-Project and skill labels use aliases by default. Add `--aliases` for custom labels or `--names` to reveal local names. Exports omit prompts, raw paths, branch names and Git identities. Review dates, labels, model names and totals before sharing. The renderer does not publish your output.
+Project and skill labels use aliases by default. Add `--aliases` for custom labels or `--names` to reveal local names. The movie omits prompts, raw paths, branch names and Git identities. Review dates, labels, model names and totals before sharing. The renderer does not publish your output.
 
 Pull requests are optional. Supply a local `--prs` JSON file or explicitly select a repository with `--github OWNER/REPO`. Only the second option queries GitHub through your signed-in `gh` account.
 
 ## Customize and test
 
 - [Inputs, counting rules and troubleshooting](skills/agent-wrapped/references/inputs.md)
-- [Commands, alias examples, pull requests and drawing snippets](skills/agent-wrapped/references/recipes.md)
+- [Commands, alias examples, pull requests and Python snippets](skills/agent-wrapped/references/recipes.md)
 - [Scene order, palette, camera and timing](skills/agent-wrapped/assets/story.js)
 - [Example agent requests and expected results](evals/evals.json)
 
