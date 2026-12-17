@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data:">
+<title>Agent Wrapped</title>
+<style>
+@font-face{font-family:"Garden Sans";font-weight:100 900;src:url(data:font/woff2;base64,@@FONT@@)}
+*{box-sizing:border-box}body{margin:0;background:#272323;color:#faedd8;font:16px "Garden Sans",system-ui}
+main{width:min(96vw,calc((100dvh - 154px)*16/9));margin:auto;min-height:100dvh;display:flex;flex-direction:column;justify-content:center}
+header,footer,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;height:48px}
+header{letter-spacing:.045em}canvas{width:100%;aspect-ratio:16/9;cursor:pointer}input{min-width:20px;flex:1;accent-color:#f6d467}
+a,button{background:none;color:inherit;font:inherit;border:0;cursor:pointer;padding:5px 0;text-decoration:none}button:hover,a:hover,[aria-current="true"]{color:#f6d467}
+time{font-variant-numeric:tabular-nums}nav{height:38px;justify-content:center;gap:clamp(9px,4vw,74px)}#start{width:60px;text-align:left}
+@media(max-width:570px),(max-height:450px){body{font-size:13px}main{width:min(98vw,calc((100dvh - 114px)*16/9))}header,footer,nav{height:36px}nav{gap:14px}}
+</style>
+<main><header><b>Agent Wrapped</b><span id="date"></span></header>
+<canvas width="1920" height="1080" aria-label="Animated activity recap"></canvas>
+<footer><button id="start">Play</button><input aria-label="Timeline" type="range" min="0" step=".01"><time></time></footer>
+<nav aria-label="Chapters"></nav></main>
+<script>
+'use strict';
+const report=@@DATA@@;
+@@SOURCE@@
+const screenCanvas=document.querySelector('canvas'),button=document.querySelector('#start'),slider=document.querySelector('input');
+const deepLink=new URLSearchParams(location.search);
+document.querySelector('#date').textContent=(report.demo?'Sample  /  ':'')+report.year;
+let film,now=0,running=false,origin,req;
+function seek(t){
+  now=Math.min(film.duration,Math.max(0,t||0));film.draw(now);slider.value=now;
+  document.querySelector('time').textContent=now.toFixed(1)+' / '+film.duration+' s';
+  button.textContent=running?'Pause':now>=film.duration?'Replay':'Play';
+  const ix=film.pages.findLastIndex(p=>now>=p.start);
+  screenCanvas.setAttribute('aria-label',film.pages[ix].title+' · '+film.pages[ix].value+' '+film.pages[ix].label);
+  const buttons=[...document.querySelectorAll('nav button')],active=buttons.findLastIndex(b=>now>=+b.dataset.at);
+  buttons.forEach((b,i)=>b.setAttribute('aria-current',String(i===active)));
+}
+function pause(t=now){running=false;cancelAnimationFrame(req);seek(t)}
+function play(){
+ if(running)return pause();
+ running=true;origin=performance.now()-1000*(now>=film.duration?0:now);
+ function frame(t){seek((t-origin)/1000);if(now>=film.duration)pause();else req=requestAnimationFrame(frame)}
+ req=requestAnimationFrame(frame);
+}
+window.ready=document.fonts.load('700 120px "Garden Sans"').then(()=>{
+ film=compose(screenCanvas,report);slider.max=film.duration;
+ for(const [id,name] of [['year','Year'],['days','Days'],['species','Tools'],['projects','Projects'],['garden','Garden']]){
+   const p=film.pages.find(v=>v.id===id);if(!p)continue;
+   const b=document.createElement('button');b.textContent=name;b.dataset.at=p.start;b.onclick=()=>pause(p.at);document.querySelector('nav').append(b);
+ }
+ screenCanvas.onclick=button.onclick=play;slider.oninput=()=>pause(+slider.value);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+ document.onkeydown=e=>{
+   if(['INPUT','BUTTON'].includes(e.target.tagName))return;
+   if(e.key===' '){e.preventDefault();play()}
+   if(e.key==='ArrowRight'||e.key==='ArrowLeft')pause(now+(e.key==='ArrowRight'?1:-1)/30)
+ };
+ const autoplay=!deepLink.has('t')&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+ seek(deepLink.has('t')?Number(deepLink.get('t')):autoplay?0:film.pages[0].at);
+ if(autoplay)play();
+ return {pages:film.pages,duration:film.duration};
+});
+window.still=(t,width,format)=>{
+ if(width===screenCanvas.width){film.draw(t);return screenCanvas.toDataURL(format,.95).split(',')[1]}
+ const tmp=document.createElement('canvas');tmp.width=width;tmp.height=width*9/16;
+ const c=tmp.getContext('2d',{alpha:false});c.imageSmoothingQuality='high';
+ film.draw(t);c.drawImage(screenCanvas,0,0,tmp.width,tmp.height);return tmp.toDataURL(format,.94).split(',')[1];
+};
+</script>
+</html>
