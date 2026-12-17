@@ -1,4 +1,4 @@
-// The same scene clock drives playback, stills, slides and video export.
+// One scene clock drives the whole film.
 const palette = {
   paper: '#faedd8',
   ink: '#302c2b',
@@ -327,7 +327,9 @@ function compose(canvas, d) {
       'Workspaces',
       Math.round((100 * ratio) / d.sessions) + '%',
       'of sessions',
-      shared.length ? shared.length + ' SHARED PROJECTS' : 'TOP PROJECT',
+      shared.length
+        ? shared.length + (shared.length === 1 ? ' SHARED PROJECT' : ' SHARED PROJECTS')
+        : 'TOP PROJECT',
       shared.length
         ? 'Split blocks compare the busiest projects with both tools.'
         : 'The blocks rank projects by sessions.',
@@ -499,12 +501,13 @@ function compose(canvas, d) {
   }
   const children = sum(d.flocks.map(([n, f]) => n * f));
   if (children) {
+    const parents = sum(d.flocks.map((v) => v[1]));
     const team = page(
       'flocks',
       'Delegation',
       children,
       children === 1 ? 'subagent' : 'subagents',
-      num(sum(d.flocks.map((v) => v[1]))) + ' PARENT SESSIONS',
+      num(parents) + (parents === 1 ? ' PARENT SESSION' : ' PARENT SESSIONS'),
       'Each column shows the subagent count of a parent session, ordered by size.',
       false,
       'left',
@@ -697,7 +700,7 @@ function compose(canvas, d) {
       'Days with commits',
       gitDays.length,
       gitDays.length === 1 ? 'commit day' : 'commit days',
-      num(commits) + ' COMMITS',
+      num(commits) + (commits === 1 ? ' COMMIT' : ' COMMITS'),
       'Dots collect in date order. The strip shows the days with commits.',
       false,
       'left',
@@ -776,7 +779,7 @@ function compose(canvas, d) {
       'code',
       'Source changes',
       plus,
-      'source lines added',
+      plus === 1 ? 'source line added' : 'source lines added',
       String(d.year),
       'Language bars extend right for additions and left for removals in tracked source files.',
       false,
@@ -794,7 +797,7 @@ function compose(canvas, d) {
       }
     });
     change.front = () => {
-      text('−' + num(minus) + ' removed', 99, 533, peach, 40);
+      text((minus ? '−' : '') + num(minus) + ' removed', 99, 533, peach, 40);
       languages.forEach(([v], i) => text(v, 827, byLang(i) + 10, paper, 28, 'right', 635, 220));
     };
     const changed = sum(ranked.map((r) => r.changes));
@@ -803,7 +806,7 @@ function compose(canvas, d) {
         'files',
         'Files changed',
         changed,
-        'source file changes',
+        changed === 1 ? 'source file change' : 'source file changes',
         'ACROSS COMMITS',
         'Each ring segment groups file changes by project. The same file can change more than once.',
         false,

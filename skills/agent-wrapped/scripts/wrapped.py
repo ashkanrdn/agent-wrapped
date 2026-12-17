@@ -1,8 +1,8 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["playwright==1.58.0", "python-pptx==1.0.2", "imageio-ffmpeg==0.6.0", "tzdata>=2024.1"]
+# dependencies = ["playwright==1.58.0", "imageio-ffmpeg==0.6.0", "tzdata>=2024.1"]
 # ///
-"""Generate a local Agent Wrapped edition. Run with uv run wrapped.py --help."""
+"""Render one local Agent Wrapped MP4. Run with uv run wrapped.py --help."""
 
 import argparse
 import base64
@@ -13,6 +13,7 @@ import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from report import build
@@ -39,12 +40,12 @@ def args():
     ap.add_argument(
         "--out",
         type=Path,
-        help="Fresh output directory. Defaults to artifacts/agent-wrapped-YEAR/year.",
+        help="New .mp4 file or a directory for agent-wrapped.mp4.",
     )
     ap.add_argument(
         "--names",
         action="store_true",
-        help="Reveal folder names and skill/model labels in local exports",
+        help="Reveal folder names and skill/model labels in the video",
     )
     ap.add_argument(
         "--aliases",
@@ -60,11 +61,6 @@ def args():
     )
     ap.add_argument("--demo", action="store_true", help="Generate an entirely synthetic edition")
     ap.add_argument(
-        "--preview",
-        action="store_true",
-        help="Render all stills, player, deck and guide. Skip the MP4.",
-    )
-    ap.add_argument(
         "--install-browser",
         action="store_true",
         help="Download Playwright Chromium when no browser is installed",
@@ -74,7 +70,7 @@ def args():
         type=int,
         choices=[640, 1280, 1920],
         default=1920,
-        help="Video width. Slides remain 1920 by 1080.",
+        help="Video width in pixels.",
     )
     ap.add_argument("--fps", type=int, choices=[12, 24, 30], default=30)
     a = ap.parse_args()
@@ -149,9 +145,7 @@ def encode(page, out, seconds, width, fps):
         try:
             for j in range(0, frames, 6):
                 times = [i / fps for i in range(j, min(j + 6, frames))]
-                batch = page.evaluate(
-                    '([ts,w])=>ts.map(t=>still(t,w,"image/jpeg"))', [times, width]
-                )
+                batch = page.evaluate("([ts,w])=>ts.map(t=>frame(t,w))", [times, width])
                 for encoded in batch:
                     proc.stdin.write(base64.b64decode(encoded))
                 if j % (fps * 6) == 0:
@@ -166,36 +160,36 @@ def encode(page, out, seconds, width, fps):
 
 
 def render(a, data, out):
-    from guide import make_guide
     from playwright.sync_api import sync_playwright
 
-    (out / "index.html").write_text(player(data), encoding="utf8")
-    (out / "slides").mkdir()
-    for name in ["DM-Sans-LICENSE.txt"]:
-        shutil.copyfile(ASSETS / name, out / name)
     with sync_playwright() as pw:
         browser = browser_for(pw, a.install_browser)
         try:
-            page = browser.new_page(
-                offline=True, viewport={"width": 1920, "height": 1080}, reduced_motion="reduce"
-            )
-            page.goto((out / "index.html").as_uri() + "?t=0")
-            plan = page.evaluate("window.ready")
-            if not plan or not plan.get("pages"):
-                raise ValueError("The player failed to load.")
-            plan.update(year=data["year"], demo=data["demo"], video=not a.preview)
-            for i, p in enumerate(plan["pages"], 1):
-                p["image"] = f"slides/{i:02d}-{p['id']}.png"
-                raw = page.evaluate('t=>still(t,1920,"image/png")', p["at"])
-                (out / p["image"]).write_bytes(base64.b64decode(raw))
-            make_guide(out, plan, data)
-            print(
-                f"Prepared {len(plan['pages'])} slides, {plan['duration']:g} seconds.", flush=True
-            )
-            if not a.preview:
-                encode(page, out, plan["duration"], a.width, a.fps)
+            page = browser.new_page(offline=True, viewport={"width": 1920, "height": 1080})
+            # Keep the scene data and the canvas entirely in memory.
+            page.set_content(player(data))
+            duration = page.evaluate("window.ready")
+            if not duration:
+                raise ValueError("The film failed to load.")
+            print(f"Rendering {duration:g} seconds.", flush=True)
+            encode(page, out, duration, a.width, a.fps)
         finally:
             browser.close()
+
+
+def destination(a):
+    root = (a.root[0] if a.root else Path.cwd()).expanduser().resolve()
+    out = (a.out or root / "artifacts" / f"agent-wrapped-{a.year}").expanduser().absolute()
+    if out.suffix.lower() == ".mp4" and not out.is_dir():
+        if out.exists() or out.is_symlink():
+            raise ValueError("Choose a new .mp4 file to keep the previous video.")
+        return out
+    dest = out / "agent-wrapped.mp4"
+    i = 1
+    while dest.exists() or dest.is_symlink():
+        i += 1
+        dest = out / f"agent-wrapped-{i}.mp4"
+    return dest
 
 
 def main():
@@ -204,33 +198,28 @@ def main():
     a.year = a.year or datetime.now(zone).year
     if not 1970 <= a.year <= 9998:
         raise ValueError("Expected a four-digit calendar year after 1969")
-    folder = (a.root[0] if a.root else Path.cwd()).expanduser().resolve()
-    dest = (
-        (a.out or folder / "artifacts" / f"agent-wrapped-{a.year}" / "year").expanduser().absolute()
-    )
-    if dest.exists() or dest.is_symlink():
-        if a.out:
-            raise ValueError("Choose a new --out folder to keep the existing edition.")
-        i = 2
-        while (dest.parent / f"year-{i}").exists():
-            i += 1
-        dest = dest.parent / f"year-{i}"
+    dest = destination(a)
     os.umask(0o077)
     data, audit = build(a, zone)
     if audit:
         print("Input notes", json.dumps(audit), file=sys.stderr)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    partial = dest.parent / ("." + dest.name + "-render-" + str(os.getpid()))
-    partial.mkdir(mode=0o700)
-    try:
-        (partial / ".gitignore").write_text("*\n")
-        render(a, data, partial)
-        if dest.exists():
-            raise ValueError("Output folder was created during the render. Choose another --out.")
-        partial.rename(dest)
-    except BaseException:
-        shutil.rmtree(partial, ignore_errors=True)
-        raise
+    with TemporaryDirectory(prefix=".wrapped-", dir=dest.parent) as tmp:
+        render(a, data, Path(tmp))
+        # Publish only the verified movie. Never overwrite another run.
+        movie = Path(tmp) / "agent-wrapped.mp4"
+        try:
+            os.link(movie, dest)
+        except FileExistsError:
+            raise ValueError("That video already exists. Choose another --out.") from None
+        except OSError:
+            # Some external drives do not support hard links.
+            with movie.open("rb") as source, dest.open("xb") as target:
+                try:
+                    shutil.copyfileobj(source, target)
+                except BaseException:
+                    dest.unlink(missing_ok=True)
+                    raise
     print("Saved", dest)
 
 

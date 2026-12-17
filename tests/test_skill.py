@@ -13,10 +13,12 @@ from zoneinfo import ZoneInfo
 PROJECT = Path(__file__).resolve().parents[1]
 SCRIPTS = PROJECT / "skills/agent-wrapped/scripts"
 sys.path.insert(0, str(SCRIPTS))
+from unittest.mock import patch
+
 from collect import git_facts, scan
 from packing import landscape
 from report import aggregate, demo, pulls
-from wrapped import player
+from wrapped import main, player
 
 
 class Fixture(unittest.TestCase):
@@ -162,6 +164,53 @@ class Fixture(unittest.TestCase):
         self.assertEqual(dict(commits[self.root]), {"2025-02-02": 1})
         self.assertEqual(langs["Python"]["added"], 2)
         self.assertEqual(files[self.root], 1)
+
+    def test_only_movie_saved_and_earlier_movie_preserved(self):
+        self.write(self.codex / "sessions/video.jsonl", self.header("private-key"))
+        cmd = [
+            "wrapped.py",
+            "--root",
+            str(self.root),
+            "--year",
+            "2025",
+            "--codex-home",
+            str(self.codex),
+            "--claude-home",
+            str(self.claude),
+            "--no-git",
+        ]
+
+        def movie(args, data, folder):
+            (folder / "agent-wrapped.mp4").write_bytes(b"encoded")
+
+        out = self.root / "artifacts" / "agent-wrapped-2025"
+        mask = os.umask(0o077)
+        self.addCleanup(os.umask, mask)
+        with (
+            patch("wrapped.render", side_effect=movie),
+            patch("builtins.print"),
+            patch.object(sys, "argv", cmd),
+        ):
+            main()
+            first = out / "agent-wrapped.mp4"
+            self.assertEqual(list(out.iterdir()), [first])
+            first.write_bytes(b"first")
+            main()
+            self.assertEqual(
+                sorted(p.name for p in out.iterdir()), ["agent-wrapped-2.mp4", "agent-wrapped.mp4"]
+            )
+            self.assertEqual(first.read_bytes(), b"first")
+            with (
+                patch.object(sys, "argv", cmd + ["--out", str(first)]),
+                self.assertRaises(ValueError),
+            ):
+                main()
+            with (
+                patch("wrapped.render", side_effect=ValueError("encoding stopped")),
+                self.assertRaises(ValueError),
+            ):
+                main()
+            self.assertEqual(len(list(out.iterdir())), 2)
 
     def test_pull_cohort(self):
         row = dict(number=2, createdAt=self.date, mergedAt="2026-01-01T21:00:00Z")
