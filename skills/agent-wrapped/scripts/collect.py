@@ -1,10 +1,12 @@
 """Read local activity metadata. Never serialize an input record, command or path."""
 
+import io
 import json
 import os
 import re
 import subprocess
 from collections import Counter, defaultdict
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -45,9 +47,28 @@ def inside(path, roots):
     return any(path.is_relative_to(root) for root in roots)
 
 
+@contextmanager
+def open_records(path):
+    """Stream concatenated Zstandard frames. Never unpack private logs to disk."""
+    with path.open("rb") as raw:
+        if path.suffix != ".zst":
+            yield raw
+            return
+        import zstandard
+
+        try:
+            reader = zstandard.ZstdDecompressor(max_window_size=131072).stream_reader(
+                raw, read_across_frames=True
+            )
+            with io.BufferedReader(reader) as stream:
+                yield stream
+        except zstandard.ZstdError as exc:
+            raise OSError("Cannot decode compressed transcript") from exc
+
+
 def records(path, audit):
     # Bound memory even if a transcript contains a large base64 attachment.
-    with path.open("rb") as f:
+    with open_records(path) as f:
         while line := f.readline(8_388_608):
             if not line.endswith(b"\n") and len(line) == 8_388_608:
                 while line and not line.endswith(b"\n"):
@@ -203,7 +224,12 @@ def scan(roots, year, zone, codex, claude):
     ):
         if not folder.is_dir():
             continue
-        for f in sorted(folder.rglob("*.jsonl")):
+        for f in sorted(folder.rglob("*.jsonl*")):
+            if not (
+                f.name.endswith((".jsonl", ".jsonl.zst"))
+                or (provider and ".jsonl.superseded-" in f.name)
+            ):
+                continue
             if (
                 f.is_symlink()
                 or not f.is_file()
@@ -224,8 +250,12 @@ def scan(roots, year, zone, codex, claude):
             key = (provider, s.key)
             if key in by_id:
                 audit["duplicates"] += 1
-                if s.turns + s.tools <= by_id[key].turns + by_id[key].tools:
-                    continue
+                prior = by_id[key]
+                # Prefer the richer copy, retaining dates from both versions.
+                if s.turns + s.tools <= prior.turns + prior.tools:
+                    s, prior = prior, s
+                s.days.update(prior.days)
+                s.start = min(s.start, prior.start)
             by_id[key] = s
     for key, s in by_id.items():
         s.birds = max(s.birds, len(children[key]))

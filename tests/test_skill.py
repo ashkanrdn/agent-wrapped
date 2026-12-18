@@ -114,6 +114,36 @@ class Fixture(unittest.TestCase):
             self.assertNotIn(forbidden, html)
         self.assertIn("claude-sonnet-4", html)
 
+    def test_compressed_copies_and_children(self):
+        import zstandard
+
+        def frame(*rows):
+            return zstandard.ZstdCompressor().compress(
+                b"".join((json.dumps(dict(timestamp=self.date, **r)) + "\n").encode() for r in rows)
+            )
+
+        folder = self.codex / "sessions"
+        header = self.header("primary")
+        self.write(folder / "live.jsonl", header)
+        (folder / "old.jsonl.zst").write_bytes(
+            frame(header)
+            + frame(
+                dict(type="turn_context", payload={"model": "gpt-5"}),
+                dict(type="event_msg", payload={"type": "user_message"}),
+            )
+        )
+        (self.codex / "archived_sessions/child.jsonl.zst").write_bytes(
+            frame(
+                self.header(
+                    "child", source={"subagent": {"thread_spawn": {"parent_thread_id": "primary"}}}
+                )
+            )
+        )
+        (folder / "invalid.jsonl.zst").write_bytes(b"unreadable")
+        sessions, notes = self.logs()
+        self.assertEqual(notes, {"duplicates": 1, "unreadable": 1})
+        self.assertEqual([(s.model, s.turns, s.birds) for s in sessions], [("gpt-5", 1, 1)])
+
     def test_year_scope_and_partial_log(self):
         self.write(
             self.codex / "sessions/y.jsonl",

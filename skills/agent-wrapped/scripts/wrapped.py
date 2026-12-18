@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["playwright==1.58.0", "imageio-ffmpeg==0.6.0", "tzdata>=2024.1"]
+# dependencies = ["playwright==1.58.0", "imageio-ffmpeg==0.6.0", "tzdata>=2024.1", "zstandard==0.25.0"]
 # ///
 """Render one local Agent Wrapped MP4. Run with uv run wrapped.py --help."""
 
