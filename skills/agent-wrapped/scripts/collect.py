@@ -57,7 +57,7 @@ def open_records(path):
         import zstandard
 
         try:
-            reader = zstandard.ZstdDecompressor(max_window_size=131072).stream_reader(
+            reader = zstandard.ZstdDecompressor(max_window_size=64 * 1024 * 1024).stream_reader(
                 raw, read_across_frames=True
             )
             with io.BufferedReader(reader) as stream:

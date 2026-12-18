@@ -118,7 +118,7 @@ class Fixture(unittest.TestCase):
         import zstandard
 
         def frame(*rows):
-            return zstandard.ZstdCompressor().compress(
+            return zstandard.ZstdCompressor(write_content_size=False).compress(
                 b"".join((json.dumps(dict(timestamp=self.date, **r)) + "\n").encode() for r in rows)
             )
 
