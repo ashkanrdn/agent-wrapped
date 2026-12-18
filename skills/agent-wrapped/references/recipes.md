@@ -22,6 +22,21 @@ uv run "$SKILL_DIR/scripts/wrapped.py" --year 2025 --tz Europe/Paris \
   --aliases "$HOME/wrapped-aliases.json" --out ./artifacts/recap-2025.mp4
 ```
 
+## Recover history from local backups
+
+Use the original project directory for the scope. Pass extracted home directories from your own backups. Keep the original logs in place.
+
+```sh
+uv run "$SKILL_DIR/scripts/wrapped.py" --root "$PWD" \
+  --codex-archive "$HOME/backups/.codex" --claude-archive "$HOME/backups/.claude"
+```
+
+For local Claude Desktop and Cowork activity on macOS, add this option to the same command.
+
+```sh
+--claude-desktop "$HOME/Library/Application Support/Claude"
+```
+
 ## Add your pull requests
 
 For a local export pass `--prs ./my-requests.json`. Each input row looks like this.

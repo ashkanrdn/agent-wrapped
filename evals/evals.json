@@ -44,6 +44,18 @@
         "Does not expand to other directories or years",
         "Does not generate a demo"
       ]
+    },
+    {
+      "id": 5,
+      "prompt": "Make my Agent Wrapped video using this project and my local .claude and .codex backup folders. Some logs are compressed. Keep the output private.",
+      "files": [],
+      "expected_output": "One local MP4 with deduplicated sessions from plain and compressed transcripts and matching backup records.",
+      "assertions": [
+        "Uses the supplied backup directories and requested scope",
+        "Counts each provider and session ID once",
+        "Does not treat command-only entries as sessions",
+        "Writes one MP4 without extracting private transcripts"
+      ]
     }
   ]
 }

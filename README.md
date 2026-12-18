@@ -4,7 +4,7 @@ Turn your local Codex and Claude Code history into one short film. Follow the ye
 
 [![Six frames showing sessions, active days, branches, commits, pull requests and the final island](https://github.com/ashkanrdn/agent-wrapped/releases/download/v1.0.1/sample.jpg)](https://github.com/ashkanrdn/agent-wrapped/releases/download/v1.0.1/sample.mp4)
 
-[Download the sample film](https://github.com/ashkanrdn/agent-wrapped/releases/download/v1.0.1/sample.mp4) · [Get the skill ZIP](https://github.com/ashkanrdn/agent-wrapped/releases/download/v1.0.1/agent-wrapped.zip)
+[Download the sample film](https://github.com/ashkanrdn/agent-wrapped/releases/download/v1.0.1/sample.mp4) · [Get the skill ZIP](https://github.com/ashkanrdn/agent-wrapped/releases/latest/download/agent-wrapped.zip)
 
 The 78-second sample uses eight fictional projects. Your film adapts to your data. It skips scenes without supporting records.
 
@@ -54,7 +54,11 @@ Look for `artifacts/agent-wrapped-YYYY/agent-wrapped.mp4` under the first select
 
 ## What stays local
 
-The collector reads local JSONL files under `~/.codex/sessions`, `~/.codex/archived_sessions` and `~/.claude/projects`. Either provider works alone. Only sessions that started in the selected year and directory tree count. The default year uses UTC. Empty selections stop with an explanation.
+The collector reads plain and compressed transcripts under `~/.codex/sessions`, `~/.codex/archived_sessions` and `~/.claude/projects`. It also checks Claude Code’s local usage summaries and prompt history for activity dates. Either provider works alone. The default year uses UTC. Empty selections stop with an explanation.
+
+You can include older local backups with `--codex-archive` and `--claude-archive`. Add `--claude-desktop` to include dated Desktop and Cowork activity. See [recovery examples](skills/agent-wrapped/references/recipes.md#recover-history-from-local-backups).
+
+The collector matches the recorded project folder, then counts each primary ID once per provider. A prompt-only record contributes the date you used the session. It supplies no start hour, model or tool count.
 
 The story can include activity days, models, skills, subagents, project rankings, branches, commits and code changes. Git counts use the configured author email. A commit can include work you did without an agent. The branch diagrams illustrate observed branch counts. They do not reconstruct Git ancestry.
 
@@ -69,6 +73,6 @@ Pull requests are optional. Supply a local `--prs` JSON file or explicitly selec
 - [Scene order, palette, camera and timing](skills/agent-wrapped/assets/story.js)
 - [Example agent requests and expected results](evals/evals.json)
 
-Run `python3 -m unittest discover -s tests -v` with Python 3.11+ from this checkout. Tests generate their own fixtures. Run the demo above to check the rendering pipeline.
+Run `uv run --no-project --with zstandard python -m unittest discover -s tests -v` with Python 3.11+ from this checkout. Tests generate their own fixtures. Run the demo above to check the rendering pipeline.
 
 The bundled DM Sans font includes its [SIL Open Font License](skills/agent-wrapped/assets/DM-Sans-LICENSE.txt).

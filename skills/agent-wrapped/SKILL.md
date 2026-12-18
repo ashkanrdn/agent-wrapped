@@ -22,7 +22,8 @@ For a fictional example, use `--demo` instead of `--root`. Save it with an expli
 
 ## Scope and sharing
 
-- Default input folders are `~/.codex/sessions`, `~/.codex/archived_sessions` and `~/.claude/projects`. The collector filters by recorded working directory. Run it locally. Do not send transcripts to an agent or service.
+- Scan plain and compressed transcripts in the selected Codex and Claude Code homes. Include scoped Claude usage summaries and prompt dates. The collector deduplicates session IDs and filters by recorded working directory. Run it locally. Do not send transcripts to an agent or service.
+- For user-supplied backups, add `--codex-archive` or `--claude-archive` for each home. For explicitly requested local Claude Desktop and Cowork recovery, use `--claude-desktop` with the application data folder. See [the recovery examples](references/recipes.md). Report skipped records separately from the video.
 - Project and skill names default to aliases. Supply `--aliases` for requested display names. Use `--names` only when the user wants real labels. The results include activity dates, aggregates and recognized model labels. Review them before sharing. Never publish a recap as part of generation.
 - Git counts are author activity. Branch topology is illustrative. Pull requests require a supplied `--prs` file or an explicit request to query GitHub for named repositories. Omit unsupported metrics. Do not guess counts or widen the scope automatically.
 - If there are no matching sessions, report the folder and year checked. Check the selected log homes before asking for another source. Use [the input and recovery guide](references/inputs.md) for flags, definitions, install steps and fixes.
