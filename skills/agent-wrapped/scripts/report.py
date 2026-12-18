@@ -187,7 +187,8 @@ def aggregate(
         projects[root][k] += 1
         if s.branch:
             branches[root][s.branch].add(k)
-        hourly[s.start.weekday()][s.start.hour] += 1
+        if s.evidence != "prompt":
+            hourly[s.start.weekday()][s.start.hour] += 1
         monthly[s.start.month - 1][k] += 1
         for d in s.days:
             daily[d][k] += 1
@@ -196,7 +197,8 @@ def aggregate(
         if s.model:
             models[s.model] += 1
         skills.update(s.skills)
-        kinds[species(s)] += 1
+        if s.evidence == "transcript":
+            kinds[species(s)] += 1
         if s.birds:
             flocks[s.birds] += 1
 
@@ -267,8 +269,18 @@ def build(args, zone):
     roots = tuple(sorted({p.expanduser().resolve() for p in args.root or [Path.cwd()]}))
     if not all(p.is_dir() for p in roots):
         raise ValueError("Each --root must be an existing directory")
+    for folder in [*args.codex_archive, *args.claude_archive, args.claude_desktop]:
+        if folder is not None and not folder.expanduser().is_dir():
+            raise ValueError("Each provided archive or Desktop directory must exist.")
     sessions, audit = scan(
-        roots, args.year, zone, args.codex_home.expanduser(), args.claude_home.expanduser()
+        roots,
+        args.year,
+        zone,
+        args.codex_home.expanduser(),
+        args.claude_home.expanduser(),
+        codex_archives=[home.expanduser() for home in args.codex_archive],
+        claude_archives=[home.expanduser() for home in args.claude_archive],
+        desktop=args.claude_desktop.expanduser() if args.claude_desktop else None,
     )
     if not sessions:
         raise ValueError(

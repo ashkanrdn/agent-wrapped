@@ -49,6 +49,8 @@ function compose(canvas, d) {
   ).forEach((n, i) => {
     for (let j = 0; j < n; j++) trees.push({ species: groups[i][0] });
   });
+  // With dates alone, use small decorative trees and omit work-pattern counts.
+  if (!trees.length) for (let i = 0; i < min(d.sessions, 1050); i++) trees.push({ species: 'quick' });
   const L = landscape(c, trees),
     { dot, stroke, layer, blend, flight, positions, atlas, reliefMap } = L;
   const text = (
@@ -211,68 +213,70 @@ function compose(canvas, d) {
   island.front = () => legend(true, 110, 520);
   const hours = seq(24).map((h) => sum(d.hourly.map((r) => r[h]))),
     peak = hours.indexOf(max(...hours));
-  const grid = (h, w) => [710 + h * 26 + w * 32, 382 + h * 9 - w * 27];
-  const hour = page(
-    'rhythm',
-    'Your busiest hour',
-    (peak % 12 || 12) + (peak < 12 ? ' AM' : ' PM'),
-    'busiest hour',
-    num(hours[peak]) + (hours[peak] === 1 ? ' START' : ' STARTS'),
-    'Columns group session starts by weekday and hour. Gold marks the busiest hour.',
-    false,
-    'left',
-    6.4,
-    160,
-    (u) => grid(peak, 6 - 6 * u),
-  );
-  const top = max(...d.hourly.flat());
-  d.hourly.forEach((r, w) =>
-    r.forEach((n, h) => {
-      const [x, y] = grid(h, w),
-        k = min(n, 52),
-        height = (min(230, top * 18) * n) / top;
-      for (let j = 0; j < k; j++)
-        hour.add(
-          x,
-          y - (j * height) / k,
-          h === peak ? gold : w % 2 ? sky : peach,
-          max(1, min(14, height / k)),
-          18,
-          6,
-        );
-    }),
-  );
-  hour.back = () =>
+  if (hours[peak]) {
+    const grid = (h, w) => [710 + h * 26 + w * 32, 382 + h * 9 - w * 27];
+    const hour = page(
+      'rhythm',
+      'Your busiest hour',
+      (peak % 12 || 12) + (peak < 12 ? ' AM' : ' PM'),
+      'busiest hour',
+      num(hours[peak]) + (hours[peak] === 1 ? ' START' : ' STARTS'),
+      'Columns group session starts by weekday and hour. Gold marks the busiest hour.',
+      false,
+      'left',
+      6.4,
+      160,
+      (u) => grid(peak, 6 - 6 * u),
+    );
+    const top = max(...d.hourly.flat());
     d.hourly.forEach((r, w) =>
-      r.forEach((_, h) => {
-        const [x, y] = grid(h, w);
-        stroke(
-          [
-            [x - 8, y + 4],
-            [x + 15, y + 12],
-            [x + 44, y - 12],
-            [x + 21, y - 20],
-          ],
-          ink,
-          1,
-          h === peak ? green : '#44626b',
-        );
+      r.forEach((n, h) => {
+        const [x, y] = grid(h, w),
+          k = min(n, 52),
+          height = (min(230, top * 18) * n) / top;
+        for (let j = 0; j < k; j++)
+          hour.add(
+            x,
+            y - (j * height) / k,
+            h === peak ? gold : w % 2 ? sky : peach,
+            max(1, min(14, height / k)),
+            18,
+            6,
+          );
       }),
     );
-  hour.front = () => {
-    text(d.zone, 100, 518, sky, 32, 'left', 610, 398);
-    for (const [h, s] of [
-      [0, '12 AM'],
-      [6, '6 AM'],
-      [12, 'Noon'],
-      [18, '6 PM'],
-    ]) {
-      const [x, y] = grid(h, 0);
-      text(s, x, y + 60, paper, 24, 'center');
-    }
-    text('Mon', 686, 386, paper, 25, 'right');
-    text('Sun', 883, 223, paper, 25, 'right');
-  };
+    hour.back = () =>
+      d.hourly.forEach((r, w) =>
+        r.forEach((_, h) => {
+          const [x, y] = grid(h, w);
+          stroke(
+            [
+              [x - 8, y + 4],
+              [x + 15, y + 12],
+              [x + 44, y - 12],
+              [x + 21, y - 20],
+            ],
+            ink,
+            1,
+            h === peak ? green : '#44626b',
+          );
+        }),
+      );
+    hour.front = () => {
+      text(d.zone, 100, 518, sky, 32, 'left', 610, 398);
+      for (const [h, s] of [
+        [0, '12 AM'],
+        [6, '6 AM'],
+        [12, 'Noon'],
+        [18, '6 PM'],
+      ]) {
+        const [x, y] = grid(h, 0);
+        text(s, x, y + 60, paper, 24, 'center');
+      }
+      text('Mon', 686, 386, paper, 25, 'right');
+      text('Sun', 883, 223, paper, 25, 'right');
+    };
+  }
   const dates = Object.entries(d.daily),
     overlap = dates.filter(([, v]) => v.every(Boolean)).length;
   const days = page(
@@ -387,71 +391,73 @@ function compose(canvas, d) {
       });
     stacks.front = () => legend(false, 1068, 516);
   }
-  const names = {
-    build: 'Build',
-    quick: 'Quick',
-    orchestration: 'Orchestration',
-    conversation: 'Chat',
-    'slow-burn': 'Slow burn',
-  };
-  const kinds = page(
-    'species',
-    'Ways of working',
-    groups[0][1],
-    names[groups[0][0]].toLowerCase() + (groups[0][1] === 1 ? ' session' : ' sessions'),
-    'MOST COMMON',
-    'Each dotted crown represents one activity pattern. The base height shows its share.',
-    false,
-    'left',
-    14.8,
-    1145,
-    line(568, 658, 1492, 658),
-  );
-  groups.forEach(([key, n], i) => {
-    const x = 1037 + (i - (groups.length - 1) * 0.5) * 212,
-      y = 607 - (n / groups[0][1]) * 127,
-      w = [82, 86, 53, 88, 67][i],
-      h = [315, 162, 348, 240, 206][i];
-    for (let j = 0; j < min(n, 490); j++) {
-      const a = j * 2.399963,
-        r = sqrt((j + 0.5) / min(n, 490)),
-        v = r * sin(a);
-      kinds.add(
-        x + w * r * cos(a) * (i === 2 ? 1 + 0.6 * v : 1),
-        y - 42 + h * (v - 1) * 0.5,
-        rainbow[i],
-        n < 30 ? 15 : 9,
-      );
-    }
-  });
-  kinds.back = () =>
-    groups.forEach(([, n], i) => {
-      const x = 1037 + (i - (groups.length - 1) * 0.5) * 212,
-        y = 607 - (n / groups[0][1]) * 127;
-      c.fillStyle = rainbow[i];
-      c.fillRect(x - 72, y, 144, 637 - y);
-      for (const k of [637, y]) {
-        c.beginPath();
-        c.ellipse(x, k, 72, 17, 0, 0, TAU);
-        c.fillStyle = k === 637 ? rainbow[i] : ink;
-        c.fill();
-      }
-      stroke(
-        [
-          [x, y],
-          [x, y - 119],
-        ],
-        rainbow[i],
-        3,
-      );
-      ring(x, y, 8, rainbow[i]);
-    });
-  kinds.front = () =>
+  if (groups.length) {
+    const names = {
+      build: 'Build',
+      quick: 'Quick',
+      orchestration: 'Orchestration',
+      conversation: 'Chat',
+      'slow-burn': 'Slow burn',
+    };
+    const kinds = page(
+      'species',
+      'Ways of working',
+      groups[0][1],
+      names[groups[0][0]].toLowerCase() + (groups[0][1] === 1 ? ' session' : ' sessions'),
+      'MOST COMMON',
+      'Each dotted crown represents one activity pattern. The base height shows its share.',
+      false,
+      'left',
+      14.8,
+      1145,
+      line(568, 658, 1492, 658),
+    );
     groups.forEach(([key, n], i) => {
-      const x = 1037 + (i - (groups.length - 1) * 0.5) * 212;
-      text(num(n), x, 728, rainbow[i], 42, 'center');
-      text(names[key], x, 774, paper, 26, 'center', 620, 203);
+      const x = 1037 + (i - (groups.length - 1) * 0.5) * 212,
+        y = 607 - (n / groups[0][1]) * 127,
+        w = [82, 86, 53, 88, 67][i],
+        h = [315, 162, 348, 240, 206][i];
+      for (let j = 0; j < min(n, 490); j++) {
+        const a = j * 2.399963,
+          r = sqrt((j + 0.5) / min(n, 490)),
+          v = r * sin(a);
+        kinds.add(
+          x + w * r * cos(a) * (i === 2 ? 1 + 0.6 * v : 1),
+          y - 42 + h * (v - 1) * 0.5,
+          rainbow[i],
+          n < 30 ? 15 : 9,
+        );
+      }
     });
+    kinds.back = () =>
+      groups.forEach(([, n], i) => {
+        const x = 1037 + (i - (groups.length - 1) * 0.5) * 212,
+          y = 607 - (n / groups[0][1]) * 127;
+        c.fillStyle = rainbow[i];
+        c.fillRect(x - 72, y, 144, 637 - y);
+        for (const k of [637, y]) {
+          c.beginPath();
+          c.ellipse(x, k, 72, 17, 0, 0, TAU);
+          c.fillStyle = k === 637 ? rainbow[i] : ink;
+          c.fill();
+        }
+        stroke(
+          [
+            [x, y],
+            [x, y - 119],
+          ],
+          rainbow[i],
+          3,
+        );
+        ring(x, y, 8, rainbow[i]);
+      });
+    kinds.front = () =>
+      groups.forEach(([key, n], i) => {
+        const x = 1037 + (i - (groups.length - 1) * 0.5) * 212;
+        text(num(n), x, 728, rainbow[i], 42, 'center');
+        text(names[key], x, 774, paper, 26, 'center', 620, 203);
+      });
+  }
   for (const [key, title, items] of [
     ['models', 'Models', d.models],
     ['skills', 'Skills', d.skills],
@@ -541,7 +547,7 @@ function compose(canvas, d) {
     'Your projects',
     ranked.length,
     ranked.length === 1 ? 'project' : 'projects',
-    commits ? 'YOUR COMMITS' : 'SESSION STARTS',
+    commits ? 'YOUR COMMITS' : 'SESSIONS',
     'Horizontal bars rank ' + (commits ? 'repositories by authored commits.' : 'projects by sessions.'),
     false,
     'left',

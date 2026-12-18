@@ -38,6 +38,25 @@ def args():
         "--claude-home", type=Path, default=Path(os.environ.get("CLAUDE_CONFIG_DIR", "~/.claude"))
     )
     ap.add_argument(
+        "--codex-archive",
+        type=Path,
+        action="append",
+        default=[],
+        help="Extra Codex home from a backup. Repeatable.",
+    )
+    ap.add_argument(
+        "--claude-archive",
+        type=Path,
+        action="append",
+        default=[],
+        help="Extra Claude Code home from a backup. Repeatable.",
+    )
+    ap.add_argument(
+        "--claude-desktop",
+        type=Path,
+        help="Explicit Claude Desktop data directory with session metadata and Cowork audits.",
+    )
+    ap.add_argument(
         "--out",
         type=Path,
         help="New .mp4 file or a directory for agent-wrapped.mp4.",
@@ -74,7 +93,16 @@ def args():
     )
     ap.add_argument("--fps", type=int, choices=[12, 24, 30], default=30)
     a = ap.parse_args()
-    if a.demo and (a.root or a.github or a.prs or a.aliases or a.email):
+    if a.demo and (
+        a.root
+        or a.github
+        or a.prs
+        or a.aliases
+        or a.email
+        or a.codex_archive
+        or a.claude_archive
+        or a.claude_desktop
+    ):
         ap.error("Use --demo by itself, without any private sources.")
     return a
 

@@ -31,6 +31,7 @@ class Session:
     span: float = 0.02
     parent: str = ""
     child: bool = False
+    evidence: str = "transcript"
 
 
 def instant(value, zone):
@@ -116,7 +117,7 @@ def tool(s, name, inputs):
             s.files.add(os.path.normpath(s.cwd / name_in))
 
 
-def read_session(path, provider, roots, year, zone, audit):
+def read_session(path, provider, roots, year, zone, audit, excluded):
     current = None
     seen_calls = set()
     end = None
@@ -134,6 +135,10 @@ def read_session(path, provider, roots, year, zone, audit):
             cwd = label(meta.get("cwd"))
             if not key or not cwd or not os.path.isabs(cwd):
                 continue
+            if provider:
+                # An existing log outside the selected year or scope must not
+                # reappear as a new session from a later history entry.
+                excluded.add(key.lower())
             if when.year != year:
                 return None
             cwd = Path(cwd).resolve()
@@ -213,15 +218,132 @@ def read_session(path, provider, roots, year, zone, audit):
     return current
 
 
-def scan(roots, year, zone, codex, claude):
+def safe_input(file, home):
+    return (
+        file.is_file() and not file.is_symlink() and file.resolve().is_relative_to(home.resolve())
+    )
+
+
+def historic_stamps(homes, desktop, audit):
+    """Yield only ID, absolute working directory, timestamp and source."""
+
+    def summaries(path, home):
+        if not safe_input(path, home):
+            return {}
+        try:
+            return obj(json.loads(path.read_bytes()))
+        except (OSError, ValueError, RecursionError):
+            audit["unreadable_summary"] += 1
+            return {}
+
+    for home in homes:
+        for file in sorted((home / "usage-data/session-meta").glob("*.json")):
+            row = summaries(file, home)
+            if not row or row.get("session_id") != file.stem:
+                continue
+            if not (row.get("user_message_count") or row.get("assistant_message_count")):
+                continue
+            stamps = row.get("user_message_timestamps")
+            for stamp in [row.get("start_time"), *(stamps if isinstance(stamps, list) else [])]:
+                yield file.stem, row.get("project_path"), stamp, "summary"
+        history = home / "history.jsonl"
+        if not safe_input(history, home):
+            continue
+        try:
+            for row in records(history, audit):
+                text = label(row.get("display"))
+                # A launcher command such as /resume can create a throwaway ID.
+                if text and not text.startswith(
+                    ("/", "!", "<local-command", "<command-name", "<task-notification", "<tool_")
+                ):
+                    yield row.get("sessionId"), row.get("project"), row.get("timestamp"), "prompt"
+        except OSError:
+            audit["unreadable_history"] += 1
+    if desktop is None:
+        return
+    for group in ("claude-code-sessions", "local-agent-mode-sessions"):
+        for file in sorted((desktop / group).glob("*/*/*.json")):
+            row = summaries(file, desktop)
+            key = row.get("cliSessionId")
+            cwd = row.get("originCwd") or row.get("cwd")
+            if not key:
+                continue
+            if group == "claude-code-sessions":
+                turns = row.get("completedTurns")
+                if isinstance(turns, int) and turns > 0:
+                    yield key, cwd, row.get("createdAt"), "desktop"
+                continue
+            log = file.with_suffix("") / "audit.jsonl"
+            if not safe_input(log, desktop):
+                continue
+            folders = row.get("userSelectedFolders")
+            if isinstance(folders, list) and len(folders) == 1 and isinstance(folders[0], str):
+                cwd = folders[0]
+            try:
+                stamps = set()
+                roles = set()
+                for item in records(log, audit):
+                    role = item.get("type")
+                    if role in ("user", "assistant") and label(item.get("_audit_timestamp")):
+                        roles.add(role)
+                        stamps.add(item["_audit_timestamp"])
+                if len(roles) == 2:
+                    for stamp in sorted(stamps):
+                        yield key, cwd, stamp, "cowork"
+            except OSError:
+                audit["unreadable_desktop"] += 1
+
+
+def supplement(by_id, homes, desktop, roots, zone, year, excluded, audit):
+    # The most authoritative surviving source supplies the start. Prompt
+    # observations contribute to dates, never to start-hour or tool charts.
+    ranks = {"summary": 0, "desktop": 1, "cowork": 2, "prompt": 3}
+    pending = {}
+    days = defaultdict(set)
+    for key, cwd, value, source in historic_stamps(homes, desktop, audit):
+        key = label(key).lower()
+        if not re.fullmatch(r"[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}", key):
+            continue
+        if not os.path.isabs(label(cwd)):
+            continue
+        try:
+            folder = Path(cwd).resolve()
+            when = (
+                datetime.fromtimestamp(value / 1000, zone)
+                if isinstance(value, (int, float))
+                else instant(value, zone)
+            )
+        except (OSError, RuntimeError, OverflowError, ValueError):
+            continue
+        if not when or not inside(folder, roots):
+            continue
+        if when.year == year:
+            days[key].add(when.date().isoformat())
+        candidate = (ranks[source], when)
+        if key not in pending or candidate < pending[key][0]:
+            pending[key] = (candidate, folder, source)
+    for key, ((rank, when), folder, source) in pending.items():
+        primary = by_id.get((1, key))
+        if primary is not None:
+            primary.days.update(days[key])
+        elif when.year == year and key not in excluded:
+            by_id[1, key] = Session(1, key, folder, when, days=days[key], evidence=source)
+            audit["recovered_" + source] += 1
+
+
+def scan(roots, year, zone, codex, claude, *, codex_archives=(), claude_archives=(), desktop=None):
     by_id = {}
     children = defaultdict(set)
     audit = Counter()
-    for provider, folder in (
-        (0, codex / "sessions"),
-        (0, codex / "archived_sessions"),
-        (1, claude / "projects"),
-    ):
+    excluded = set()
+    homes = list(dict.fromkeys([claude, *claude_archives]))
+    folders = [
+        (0, home / name)
+        for home in dict.fromkeys([codex, *codex_archives])
+        for name in ("sessions", "archived_sessions")
+    ]
+    folders.extend((1, home / "projects") for home in homes)
+    for provider, folder in folders:
         if not folder.is_dir():
             continue
         for f in sorted(folder.rglob("*.jsonl*")):
@@ -237,7 +359,7 @@ def scan(roots, year, zone, codex, claude):
             ):
                 continue
             try:
-                s = read_session(f, provider, roots, year, zone, audit)
+                s = read_session(f, provider, roots, year, zone, audit, excluded)
             except (OSError, ValueError, RuntimeError):
                 audit["unreadable"] += 1
                 continue
@@ -247,7 +369,7 @@ def scan(roots, year, zone, codex, claude):
                 if s.parent:
                     children[(provider, s.parent)].add(s.key)
                 continue
-            key = (provider, s.key)
+            key = (provider, s.key.lower() if provider else s.key)
             if key in by_id:
                 audit["duplicates"] += 1
                 prior = by_id[key]
@@ -257,6 +379,7 @@ def scan(roots, year, zone, codex, claude):
                 s.days.update(prior.days)
                 s.start = min(s.start, prior.start)
             by_id[key] = s
+    supplement(by_id, homes, desktop, roots, zone, year, excluded, audit)
     for key, s in by_id.items():
         s.birds = max(s.birds, len(children[key]))
     return sorted(by_id.values(), key=lambda s: s.start), dict(audit)

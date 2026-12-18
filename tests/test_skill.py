@@ -44,7 +44,7 @@ class Fixture(unittest.TestCase):
         return scan((self.root,), 2025, timezone.utc, self.codex, self.claude)
 
     def write(self, f, *rows):
-        f.write_text("".join(json.dumps(dict(timestamp=self.date, **r)) + "\n" for r in rows))
+        f.write_text("".join(json.dumps({"timestamp": self.date, **r}) + "\n" for r in rows))
 
     def header(self, key, **kw):
         return dict(type="session_meta", payload=dict(id=key, cwd=str(self.root), **kw))
@@ -119,7 +119,7 @@ class Fixture(unittest.TestCase):
 
         def frame(*rows):
             return zstandard.ZstdCompressor(write_content_size=False).compress(
-                b"".join((json.dumps(dict(timestamp=self.date, **r)) + "\n").encode() for r in rows)
+                b"".join((json.dumps({"timestamp": self.date, **r}) + "\n").encode() for r in rows)
             )
 
         folder = self.codex / "sessions"
@@ -143,6 +143,95 @@ class Fixture(unittest.TestCase):
         sessions, notes = self.logs()
         self.assertEqual(notes, {"duplicates": 1, "unreadable": 1})
         self.assertEqual([(s.model, s.turns, s.birds) for s in sessions], [("gpt-5", 1, 1)])
+
+    def test_claude_recovery_scope_dates_and_evidence(self):
+        ids = [f"0aab3322-e7aa-45b9-8e60-{i:012d}" for i in range(7)]
+        backup = self.home / "archive"
+        (backup / "projects").mkdir(parents=True)
+        folder = backup / "usage-data" / "session-meta"
+        folder.mkdir(parents=True)
+        for key in ids[:2]:
+            meta = dict(
+                session_id=key,
+                project_path=str(self.root),
+                start_time=self.date,
+                user_message_count=2,
+                user_message_timestamps=["2025-05-13T18:15:00Z"],
+            )
+            (folder / f"{key}.json").write_text(json.dumps(meta))
+        self.write(
+            backup / "projects/copied.jsonl.superseded-123",
+            dict(type="user", sessionId=ids[0], cwd=str(self.root)),
+        )
+        self.write(
+            backup / "projects/prior.jsonl",
+            dict(
+                type="user", sessionId=ids[6], timestamp="2024-12-10T10:30:00Z", cwd=str(self.root)
+            ),
+        )
+        rows = [
+            dict(
+                display="private-prompt",
+                project=str(self.root),
+                sessionId=x,
+                timestamp="2025-05-12T21:00:00Z",
+            )
+            for x in ids
+        ]
+        rows[3]["display"] = "/resume"
+        rows[4]["project"] = str(self.root) + "-other"
+        rows[5]["sessionId"] = ""
+        path = self.claude / "history.jsonl"
+        path.write_text("".join(json.dumps(r) + "\n" for r in rows + [rows[2]]))
+        sessions, audit = scan(
+            (self.root,),
+            2025,
+            timezone.utc,
+            self.codex,
+            self.claude,
+            claude_archives=[backup, backup],
+        )
+        self.assertEqual(audit, {"recovered_summary": 1, "recovered_prompt": 1})
+        self.assertEqual(
+            {x.key: x.evidence for x in sessions},
+            {ids[0]: "transcript", ids[1]: "summary", ids[2]: "prompt"},
+        )
+        result = aggregate(
+            sessions, (self.root,), 2025, timezone.utc, False, {}, {}, {}, {self.root: 0}, None
+        )
+        self.assertEqual(result["sessions"], 3)
+        self.assertEqual(result["daily"]["2025-05-13"], [0, 2])
+        self.assertEqual(sum(map(sum, result["hourly"])), 2)
+        self.assertEqual(sum(result["species"].values()), 1)
+        for secret in ("private-prompt", str(self.root), *ids):
+            self.assertNotIn(secret, player(result))
+
+    def test_desktop_requires_evidence_and_opt_in(self):
+        desk = self.home / "desktop"
+        for i in range(4):
+            group = "claude-code-sessions" if i < 2 else "local-agent-mode-sessions"
+            folder = desk / group / "sample" / "account"
+            folder.mkdir(parents=True, exist_ok=True)
+            record = {
+                "cliSessionId": f"0aab3322-e7aa-45b9-8e60-{i:012d}",
+                "cwd": str(self.root),
+                "createdAt": 1742345678000,
+                "completedTurns": int(i == 1),
+            }
+            (folder / f"{i}.json").write_text(json.dumps(record))
+            if i >= 2:
+                (folder / str(i)).mkdir()
+                rows = [
+                    dict(type=role, _audit_timestamp=self.date)
+                    for role in ["user", "assistant"][: i - 1]
+                ]
+                self.write(folder / str(i) / "audit.jsonl", *rows)
+        self.assertEqual(self.logs(), ([], {}))
+        sessions, audit = scan(
+            (self.root,), 2025, timezone.utc, self.codex, self.claude, desktop=desk
+        )
+        self.assertEqual(len(sessions), 2)
+        self.assertEqual(audit, {"recovered_cowork": 1, "recovered_desktop": 1})
 
     def test_year_scope_and_partial_log(self):
         self.write(
