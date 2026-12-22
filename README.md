@@ -1,6 +1,6 @@
 # Agent Wrapped
 
-Turn your local Codex and Claude Code history into one short film. Follow the year from the first session to a garden of projects. Lines grow into Git branches. Commits fill a Voronoi landscape.
+Turn your local Codex and Claude Code history into one short film. Follow the year from the first session to a garden of projects. One gold line runs through the whole film. It draws the skyline of your months, carries the Git branches and becomes the shoreline of the final garden. Commits fill a Voronoi landscape.
 
 [![Six frames showing sessions, active days, branches, commits, pull requests and the final island](https://github.com/ashkanrdn/agent-wrapped/releases/download/v1.0.1/sample.jpg)](https://github.com/ashkanrdn/agent-wrapped/releases/download/v1.0.1/sample.mp4)
 
@@ -70,6 +70,7 @@ Pull requests are optional. Supply a local `--prs` JSON file or explicitly selec
 
 - [Inputs, counting rules and troubleshooting](skills/agent-wrapped/references/inputs.md)
 - [Commands, alias examples, pull requests and Python snippets](skills/agent-wrapped/references/recipes.md)
+- [The job of the line in each scene, and the motion rules](skills/agent-wrapped/references/motion.md)
 - [Scene order, palette, camera and timing](skills/agent-wrapped/assets/story.js)
 - [Example agent requests and expected results](evals/evals.json)
 

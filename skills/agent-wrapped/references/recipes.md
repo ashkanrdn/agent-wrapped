@@ -49,7 +49,7 @@ For an authorized live lookup, use `--github owner/first --github owner/second` 
 
 ## Adapt the design
 
-Edit the source in a personal clone. Change `palette` in assets/story.js for the ink, paper and highlight colors. The page calls define the visual weight, gaze path, label and duration. Keep scene IDs stable. Pages appear only when their inputs exist. The renderer computes each timestamp from the selected pages.
+Edit the source in a personal clone. Change `palette` in assets/story.js for the ink, paper and highlight colors. The page calls define the visual weight, the route of the line, the label and the duration. See [the line and motion guide](motion.md) for the rules. Keep scene IDs stable. Pages appear only when their inputs exist. The renderer computes each timestamp from the selected pages.
 
 To include the skill in another script, pass an explicit output filename and check the process exit code.
 

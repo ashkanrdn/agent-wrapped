@@ -5,7 +5,7 @@ description: Create a personal Agent Wrapped recap from local Codex and Claude C
 
 # Agent Wrapped
 
-Use the bundled renderer to make a recap in the textured Garden style. It includes the typography, moving landscape, branch diagrams and scene layouts. No existing project checkout or design skill is required.
+Use the bundled renderer to make a recap in the textured Garden style. It includes the typography, moving landscape, branch diagrams and scene layouts. One gold line runs through the whole film. In each scene it carries a measure or starts the action, and the data marks travel along it. No existing project checkout or design skill is required.
 
 ## Run
 
@@ -16,7 +16,7 @@ Use the bundled renderer to make a recap in the textured Garden style. It includ
 uv run "$SKILL_DIR/scripts/wrapped.py" --root "$PWD"
 ```
 
-3. Verify that the saved path on the last line is a nonempty MP4. Give the user a direct link to that video. Each scene belongs inside the film. Deliver one file only.
+3. Verify that the saved path on the last line is a nonempty MP4. Look at one frame from three or more scenes. The line must touch the data that it describes, and no label may overlap it. Give the user a direct link to that video. Each scene belongs inside the film. Deliver one file only.
 
 For a fictional example, use `--demo` instead of `--root`. Save it with an explicit name such as `--out ./artifacts/fictional-year.mp4` and identify it as synthetic. Never substitute sample data for missing personal history.
 
@@ -28,4 +28,4 @@ For a fictional example, use `--demo` instead of `--root`. Save it with an expli
 - Git counts are author activity. Branch topology is illustrative. Pull requests require a supplied `--prs` file or an explicit request to query GitHub for named repositories. Omit unsupported metrics. Do not guess counts or widen the scope automatically.
 - If there are no matching sessions, report the folder and year checked. Check the selected log homes before asking for another source. Use [the input and recovery guide](references/inputs.md) for flags, definitions, install steps and fixes.
 
-For a request to adapt the visuals or reuse the script in another pipeline, see [the recipe and snippets](references/recipes.md).
+For a request to adapt the visuals or reuse the script in another pipeline, see [the recipe and snippets](references/recipes.md). Before you change a scene, a route or a transition, read [the line and motion guide](references/motion.md).
