@@ -2,9 +2,9 @@
 
 Turn your local Codex and Claude Code history into one short film. Follow the year from the first session to a garden of projects. One gold line runs through the whole film. It draws the skyline of your months, carries the Git branches and becomes the shoreline of the final garden. Commits fill a Voronoi landscape.
 
-[![Six frames showing sessions, active days, branches, commits, pull requests and the final island](https://github.com/ashkanrdn/agent-wrapped/releases/download/v1.0.1/sample.jpg)](https://github.com/ashkanrdn/agent-wrapped/releases/download/v1.0.1/sample.mp4)
+[![Six frames showing sessions, active days, branches, commits, pull requests and the final island](https://github.com/ashkanrdn/agent-wrapped/releases/download/v1.2.0/sample.jpg)](https://github.com/ashkanrdn/agent-wrapped/releases/download/v1.2.0/sample.mp4)
 
-[Download the sample film](https://github.com/ashkanrdn/agent-wrapped/releases/download/v1.0.1/sample.mp4) · [Get the skill ZIP](https://github.com/ashkanrdn/agent-wrapped/releases/latest/download/agent-wrapped.zip)
+[Download the sample film](https://github.com/ashkanrdn/agent-wrapped/releases/download/v1.2.0/sample.mp4) · [Get the skill ZIP](https://github.com/ashkanrdn/agent-wrapped/releases/latest/download/agent-wrapped.zip)
 
 The 78-second sample uses eight fictional projects. Your film adapts to your data. It skips scenes without supporting records.
 
