@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import unittest
@@ -341,6 +342,41 @@ class Fixture(unittest.TestCase):
             cells = landscape(counts)["cells"]
             self.assertEqual([len(c["points"]) for c in cells], list(counts))
             self.assertEqual(len({tuple(q) for c in cells for q in c["points"]}), sum(counts))
+
+    @unittest.skipUnless(shutil.which("node"), "Node is needed for the line test")
+    def test_line_is_continuous(self):
+        """The head never leaves the line, and marks land before the next scene starts."""
+        source = (PROJECT / "skills/agent-wrapped/assets/thread.js").read_text()
+        check = """
+        const E = (a, b, t) => { const u = Math.max(0, Math.min(1, (t - a) / (b - a)));
+          return u * u * u * (10 + u * (6 * u - 15)); };
+        const sample = (f) => Array.from({ length: 241 }, (_, i) => f(i / 240));
+        const pages = [
+          { line: sample(profile([[100, 600], [700, 100], [1500, 600]])) },
+          { line: sample(threadPath([[300, 100], [300, 700], [900, 700]])) },
+          { line: sample(threadPath([[800, 400]])) },
+        ];
+        const legs = [0, 1, 2].map((i) => ({ start: i * 3.5, end: i * 3.5 + 2 }));
+        const thread = createThread(pages, legs, E);
+        let step = 0, last = thread.at(0).head;
+        for (let f = 1; f < 3000; f++) {
+          const { points, head } = thread.at(f / 300);
+          if (![...points.flat(), ...head].every(Number.isFinite)) throw Error('not finite at ' + f);
+          step = Math.max(step, Math.hypot(head[0] - last[0], head[1] - last[1]));
+          last = head;
+        }
+        const mark = { x: 300, y: 650, w: 9, dx: 0, dy: 0 };
+        const trip = thread.plan(1, [[mark, { ...mark, x: 500 }]])[0];
+        const end = thread.place(trip, trip.land);
+        console.log(JSON.stringify({ step, land: trip.land, x: end.x, w: end.w }));
+        """
+        done = subprocess.run(
+            ["node", "-e", source + check], capture_output=True, text=True, check=True
+        )
+        r = json.loads(done.stdout)
+        self.assertLess(r["step"], 12)
+        self.assertLess(r["land"], 7)
+        self.assertEqual((r["x"], r["w"]), (500, 9))
 
     def test_synthetic_reconciles(self):
         r = demo(2025, timezone.utc)

@@ -590,6 +590,7 @@ function landscape(ctx, trees) {
     reliefMap,
     grain,
     bank,
+    coast,
     planDiagram,
     drawDiagram,
     terrain,

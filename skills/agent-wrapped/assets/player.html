@@ -19,8 +19,26 @@ window.ready = document.fonts.load('700 120px "Garden Sans"').then(() => {
   film = compose(output, report);
   return film.duration;
 });
-window.frame = (time, width) => {
-  film.draw(time);
+// Open a short shutter while the line travels. A still frame needs one exposure.
+const exposure = document.createElement('canvas');
+exposure.width = output.width;
+exposure.height = output.height;
+function expose(time, fps) {
+  const samples = Math.min(6, Math.ceil(film.speed(time, 1 / fps) / 9));
+  if (samples < 2) return film.draw(time);
+  const mix = exposure.getContext('2d', {alpha: false});
+  for (let i = 0; i < samples; i++) {
+    film.draw(time + ((i + 0.5) / samples - 0.5) * 0.36 / fps, time);
+    mix.globalAlpha = 1 / (i + 1);
+    mix.drawImage(output, 0, 0);
+  }
+  const ctx = output.getContext('2d');
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.drawImage(exposure, 0, 0);
+}
+window.frame = (time, width, fps = 30) => {
+  expose(time, fps);
   if (width === output.width) return output.toDataURL('image/jpeg', .95).split(',')[1];
   if (scaled.width !== width) {
     scaled.width = width;

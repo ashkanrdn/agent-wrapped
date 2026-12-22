@@ -77,7 +77,8 @@ function compose(canvas, d) {
     c.lineWidth = w;
     c.stroke();
   };
-  const pages = [];
+  const pages = [],
+    samples = 240;
   let duration = 0;
   function page(id, title, value, label, sub, visual, light, side, skyTime, x, route, span = 3.5) {
     const p = {
@@ -99,16 +100,25 @@ function compose(canvas, d) {
       back: () => {},
       front: () => {},
       depth: 0,
-      add(x, y, col, w = 9, dx = 0, dy = 0) {
-        this.marks.push({ x, y, col, w, dx, dy });
+      // cue is the fraction of the route at which this mark lands. The default is its nearest point.
+      add(x, y, col, w = 9, dx = 0, dy = 0, cue) {
+        this.marks.push({ x, y, col, w, dx, dy, cue });
       },
     };
     pages.push(p);
     duration += span;
     return p;
   }
-  function headline(p, opacity) {
+  // Count while the marks land. The total is exact before the reading window.
+  function tally(p, t) {
+    const total = Number(p.value.replaceAll(',', ''));
+    if (!Number.isInteger(total) || total < 20) return p.value;
+    const k = p === pages[0] ? E(0, 2, t) : 0.4 + 0.6 * (1 - (1 - seg(t, p.start - 0.35, p.start + 0.95)) ** 3);
+    return num(Math.round(total * k));
+  }
+  function headline(p, opacity, t) {
     if (opacity <= 0) return;
+    const value = tally(p, t);
     const col = p.light ? ink : paper,
       right = p.side === 'right',
       center = p.side === 'top';
@@ -116,16 +126,15 @@ function compose(canvas, d) {
       y = (center ? 152 : 370) + 20 * (1 - opacity);
     layer(opacity, () => {
       if (center) {
-        text(p.value, 785, y, col, 137, 'right', 755, 630, -0.067);
+        text(value, 785, y, col, 137, 'right', 755, 630, -0.067);
         text(p.label, 807, y - 12, col, 48, 'left', 610, 715, -0.044);
         if (p.sub) text(p.sub, 800, 209, jade, 30, 'center');
       } else {
         const size = p.value.length >= 7 ? 133 : p.value.length >= 5 ? 161 : 196;
-        text(p.value, x, y, col, size, 'left', 745, right ? 461 : 520, -0.062);
+        text(value, x, y, col, size, 'left', 745, right ? 461 : 520, -0.062);
         text(p.label, x + 6, y + 60, col, 50, 'left', 605, right ? 460 : 493, -0.049);
         if (p.sub) text(p.sub, x + 7, y - size * 0.835, col, 26, 'left', 730, right ? 431 : 535, 0.064);
       }
-      p.front();
     });
   }
   const providers = d.monthly.reduce((a, r) => a.map((v, i) => v + r[i]), [0, 0]);
@@ -153,7 +162,7 @@ function compose(canvas, d) {
     'left',
     10.4,
     200,
-    (u) => [554 + 962 * u, baseline(554 + 962 * u)],
+    (u) => skyline(u),
     4.5,
   );
   const scale = max(...d.monthly.map(sum)),
@@ -175,6 +184,24 @@ function compose(canvas, d) {
       }
     });
   });
+  // The line draws the skyline of the year. Each month grows below it.
+  const skyline = threadPath(
+    [
+      [556, baseline(556)],
+      ...d.monthly.flatMap((values, i) => {
+        const n = sum(distribution(values, 330)),
+          x = 600 + 79 * i;
+        const pitch = min(24, 465 / ceil(min(scale, 330) / cols));
+        const y = baseline(x) - (n ? 34 + pitch * (ceil(n / cols) - 1) : 6);
+        return [
+          [x - 30, y],
+          [x + 30, y],
+        ];
+      }),
+      [1514, baseline(1514)],
+    ],
+    0.42,
+  );
   year.front = () => {
     legend(false, 110, 520);
     months.forEach((m, i) => text(m, 600 + i * 79, 762, paper, 26, 'center'));
@@ -191,8 +218,14 @@ function compose(canvas, d) {
     'left',
     1.1,
     -178,
-    (u) => polar(1050, 424, 370, PI + TAU * u).map((v, i) => (i ? 424 + (v - 424) * 0.58 : v)),
+    (u) => shore(1050, 420, 1.25, 0.5 + u),
   );
+  // The same coast opens the story and closes it.
+  function shore(x, y, size, turn) {
+    const a = TAU * turn,
+      r = L.coast(a);
+    return [x + 312 * size * r * cos(a), y + 176.4 * size * r * sin(a)];
+  }
   function plate(x, y, size) {
     c.save();
     c.translate(x, y);
@@ -221,12 +254,18 @@ function compose(canvas, d) {
       (peak % 12 || 12) + (peak < 12 ? ' AM' : ' PM'),
       'busiest hour',
       num(hours[peak]) + (hours[peak] === 1 ? ' START' : ' STARTS'),
-      'Columns group session starts by weekday and hour. Gold marks the busiest hour.',
+      'Columns group session starts by weekday and hour. The line follows the starts in each hour.',
       false,
       'left',
       6.4,
       160,
-      (u) => grid(peak, 6 - 6 * u),
+      // The line is the day. Its height is the number of starts in each hour.
+      profile(
+        hours.map((n, h) => {
+          const [x, y] = grid(h, 6.7);
+          return [x, y - 14 - (225 * n) / hours[peak]];
+        }),
+      ),
     );
     const top = max(...d.hourly.flat());
     d.hourly.forEach((r, w) =>
@@ -242,6 +281,7 @@ function compose(canvas, d) {
             max(1, min(14, height / k)),
             18,
             6,
+            h / 23,
           );
       }),
     );
@@ -279,27 +319,32 @@ function compose(canvas, d) {
   }
   const dates = Object.entries(d.daily),
     overlap = dates.filter(([, v]) => v.every(Boolean)).length;
+  const yDate = (m) => 122 + m * 56,
+    usedDays = months.map((_, m) => dates.filter(([s]) => Number(s.slice(5, 7)) === m + 1).length);
   const days = page(
     'days',
     'Activity calendar',
     dates.length,
     dates.length === 1 ? 'active day' : 'active days',
     overlap ? overlap + ' WITH BOTH TOOLS' : String(d.year),
-    'Each row represents a month. Each pair counts active sessions on that date.',
+    'Each row represents a month. Each pair counts active sessions on that date. The line follows the active days per month.',
     true,
     'right',
     2.6,
     -120,
-    line(193, 786, 942, 786),
+    threadPath(
+      usedDays.map((n, i) => [914 + 2.2 * n, yDate(i) - 5]),
+      0.5,
+    ),
   );
   days.depth = 240;
   const dayMax = max(1, ...dates.flatMap((r) => r[1]));
-  const yDate = (m) => 122 + m * 56;
+  days.byRow = true;
   dates.forEach(([s, values]) => {
-    const x = 196 + 24 * (Number(s.slice(8)) - 1),
+    const x = 196 + 21.8 * (Number(s.slice(8)) - 1),
       y = yDate(Number(s.slice(5, 7)) - 1);
     values.forEach((v, k) => {
-      if (v) days.add(x + k * 10, y - 2, k ? rust : navy, 7, 0, -39 * sqrt(v / dayMax));
+      if (v) days.add(x + k * 9, y - 2, k ? rust : navy, 7, 0, -39 * sqrt(v / dayMax));
     });
   });
   days.back = () =>
@@ -308,16 +353,17 @@ function compose(canvas, d) {
       stroke(
         [
           [190, y],
-          [938, y],
+          [866, y],
         ],
         '#887c6b',
         1,
       );
       text(m, 161, y, ink, 25, 'right');
+      if (usedDays[i]) text(usedDays[i], 888, y + 4, ink, 23, 'center', 700);
     });
   days.front = () => {
     legend(true, 1076, 521);
-    [1, 8, 15, 22, 29].forEach((n) => text(n, 198 + (n - 1) * 24, 831, ink, 24, 'center'));
+    [1, 8, 15, 22, 29].forEach((n) => text(n, 200 + (n - 1) * 21.8, 831, ink, 24, 'center'));
   };
   const ranked = d.projects
     .filter((p) => sum(p.sessions) > 0)
@@ -341,7 +387,7 @@ function compose(canvas, d) {
       'right',
       11,
       790,
-      line(118, 702, 889, 702),
+      (u) => seam(u),
     );
     const blocks = bars.map((p, i) => ({
       x: 94 + 184 * (i % 4) + (i < 4 ? 100 : 0),
@@ -351,6 +397,22 @@ function compose(canvas, d) {
       ),
       n: sum(p.sessions),
     }));
+    // The line is the seam between the tools. With one tool it follows the top edge.
+    const cuts = blocks.map(({ x, y, sizes }) => {
+      const split = y - (sizes[0] && sizes[1] ? sizes[0] : sum(sizes));
+      return [
+        [x - 3, split],
+        [x + 129, split],
+      ];
+    });
+    const seam = threadPath([
+      ...cuts.slice(0, 4).flat(),
+      ...cuts
+        .slice(4)
+        .reverse()
+        .flatMap((c) => [c[1], c[0]]),
+    ]);
+    stacks.top = true;
     for (const { x, y, sizes } of blocks) {
       let h = y;
       sizes.forEach((v, k) => {
@@ -410,7 +472,18 @@ function compose(canvas, d) {
       'left',
       14.8,
       1145,
-      line(568, 658, 1492, 658),
+      // The line steps along the counts. Each crown opens as it passes.
+      threadPath(
+        groups.flatMap(([, n], i) => {
+          const x = 1037 + (i - (groups.length - 1) * 0.5) * 212,
+            y = 624 - (n / groups[0][1]) * 127;
+          return [
+            [x - 68, y],
+            [x + 68, y],
+          ];
+        }),
+        0.45,
+      ),
     );
     groups.forEach(([key, n], i) => {
       const x = 1037 + (i - (groups.length - 1) * 0.5) * 212,
@@ -426,6 +499,9 @@ function compose(canvas, d) {
           y - 42 + h * (v - 1) * 0.5,
           rainbow[i],
           n < 30 ? 15 : 9,
+          0,
+          0,
+          (i + 0.5) / groups.length,
         );
       }
     });
@@ -467,6 +543,8 @@ function compose(canvas, d) {
       visible = items.slice(0, skill ? 9 : 12),
       step = min(90, 618 / max(1, visible.length - 1));
     const pageY = (i) => 448 + (i - (visible.length - 1) / 2) * step;
+    const units = (n) => max(1, Math.round(n * min(1, 75 / items[0][1])));
+    const pitch = min(27, 493 / units(items[0][1]));
     const chart = page(
       key,
       title,
@@ -481,11 +559,16 @@ function compose(canvas, d) {
       'right',
       skill ? 1.1 : 3.3,
       skill ? -100 : 160,
-      line(377, skill ? 120 : 760, 377, skill ? 760 : 120),
+      // Models follow the long tail. Skills start each row from one spine.
+      skill || visible.length < 3
+        ? line(377, pageY(0) - 34, 377, pageY(visible.length - 1) + 44)
+        : threadPath(
+            visible.map(([, n], i) => [511 + units(n) * pitch, pageY(i)]),
+            0.5,
+          ),
     );
     chart.depth = 253;
-    const units = (n) => max(1, Math.round(n * min(1, 75 / items[0][1])));
-    const pitch = min(27, 493 / units(items[0][1]));
+    chart.byRow = true;
     visible.forEach(([, n], i) => {
       const y = pageY(i);
       const amount = units(n);
@@ -519,7 +602,7 @@ function compose(canvas, d) {
       'left',
       6.3,
       730,
-      line(495, 732, 1500, 732),
+      (u) => climb(u),
     );
     const all = d.flocks.flatMap(([n, f]) => Array(f).fill(n)),
       peak = all.at(-1);
@@ -531,6 +614,14 @@ function compose(canvas, d) {
       for (let j = 0; j < min(55, n); j++)
         team.add(510 + dx * (i + 0.47), 706 - dy * j, sky, min(11, dx * 0.82), 0, -5);
     }
+    // The line climbs from the smallest team to the largest.
+    const steps = seq(limit).map((i) => min(55, all[ceil(((i + 1) * all.length) / limit) - 1]));
+    const climb = threadPath(
+      [...new Set(steps)].flatMap((n) =>
+        [steps.indexOf(n), steps.lastIndexOf(n) + 1].map((i) => [504 + dx * i, 684 - dy * (n - 1)]),
+      ),
+      0.4,
+    );
     team.front = () => text('Largest flock  ' + num(peak), 1492, 128, paper, 32, 'right');
   }
   const gitDays = Object.entries(d.commits),
@@ -592,7 +683,7 @@ function compose(canvas, d) {
   const trunk = (p) => [p.root, L.bank(p.root)];
   function oakPage(id, title, count, sub, i, view) {
     const overview = i < 0;
-    const path = (u) => [800 + (u - 0.5) * 1270, 690];
+    const path = (u) => railAt(p.start + p.span - 0.83)[Math.round(u * samples)];
     const p = page(
       id,
       title,
@@ -611,6 +702,8 @@ function compose(canvas, d) {
       path,
     );
     p.camera = view;
+    p.morph = true;
+    p.lineAt = (t) => railAt(t);
     p.front = () => {
       if (overview) return;
       const left = i === 0 ? 102 : 1062;
@@ -666,7 +759,15 @@ function compose(canvas, d) {
       'left',
       14.8,
       780,
-      line(110, 802, 1480, 802),
+      // The rail opens into the coast around all the commits.
+      (u) => {
+        const ring = d.field.coast,
+          east = ring.reduce((best, q, i) => (q[0] > ring[best][0] ? i : best), 0);
+        const f = u * ring.length,
+          i = Math.floor(f);
+        const [x, y] = mix(ring[(east + i) % ring.length], ring[(east + i + 1) % ring.length], f - i);
+        return [x, y + 10];
+      },
       4.5,
     );
     field.compact = true;
@@ -701,47 +802,46 @@ function compose(canvas, d) {
         32,
         'right',
       );
+    const weekly = Array(53).fill(0);
+    gitDays.forEach(([day, n]) => {
+      weekly[Math.floor((Date.parse(day) - Date.UTC(d.year, 0, 1)) / 6048e5)] += n;
+    });
     const hist = page(
       'history',
       'Days with commits',
       gitDays.length,
       gitDays.length === 1 ? 'commit day' : 'commit days',
       num(commits) + (commits === 1 ? ' COMMIT' : ' COMMITS'),
-      'Dots collect in date order. The strip shows the days with commits.',
+      'Dots collect in date order. The line shows commits by week.',
       false,
       'left',
       12.2,
       179,
-      line(615, 774, 1480, 774),
+      // The line is the pulse of the work, week by week.
+      profile(weekly.map((n, i) => [615 + (865 * i) / (weekly.length - 1), 776 - 96 * sqrt(n / max(...weekly))])),
       3,
     );
+    hist.weight = 3.8;
     const count = sum(cells.map((k) => k.points.length)),
       side = ceil(sqrt(count)),
       pitch = min(43, 412 / side);
+    let week = 0,
+      passed = 0;
     for (let j = 0; j < count; j++) {
       const x = j % side,
         y = Math.floor(j / side);
+      while (week < 52 && passed + weekly[week] <= (j / count) * commits) passed += weekly[week++];
       hist.add(
         1050 + pitch * (x - y),
         390 + pitch * 0.64 * (x + y - side + 1),
         j % 3 ? sky : jade,
         pitch * 0.83,
+        0,
+        0,
+        week / 52,
       );
     }
     hist.front = () => {
-      const start = Date.UTC(d.year, 0, 1),
-        len = Date.UTC(d.year + 1, 0, 1) - start;
-      gitDays.forEach(([day]) => {
-        const x = 615 + (865 * (Date.parse(day) - start)) / len;
-        stroke(
-          [
-            [x, 752],
-            [x, 693],
-          ],
-          gold,
-          2.2,
-        );
-      });
       text('Jan', 614, 828, paper, 27);
       text('Dec', 1480, 828, paper, 27, 'right');
     };
@@ -759,7 +859,7 @@ function compose(canvas, d) {
       'left',
       3.2,
       125,
-      line(700, 742, 1451, 742),
+      (u) => string(u),
     );
     prs.depth = 154;
     const circles = min(260, pr.opened),
@@ -771,6 +871,30 @@ function compose(canvas, d) {
       1092 + stride * ((j % cols) - (cols - 1) / 2),
       422 + stride * (Math.floor(j / cols) - (rows - 1) / 2),
     ];
+    // The line joins the merged requests. For a large year it divides merged from open.
+    const full = Math.floor(solid / cols),
+      rest = solid % cols,
+      lines = ceil(solid / cols);
+    const gap = stride * 0.5;
+    let stops;
+    if (!solid) stops = [[xy(0)[0] - gap, xy(0)[1] - gap], [xy(cols - 1)[0] + gap, xy(0)[1] - gap]];
+    else if (lines <= 6)
+      stops = seq(lines).flatMap((row) => {
+        const pair = [xy(row * cols), xy(min(solid - 1, (row + 1) * cols - 1))];
+        return row % 2 ? pair.reverse() : pair;
+      });
+    else {
+      const [left, y] = xy(full * cols),
+        right = left + stride * (cols - 1) + gap,
+        turn = left + stride * rest - gap;
+      stops = [
+        [left - gap, y + (rest ? gap : -gap)],
+        [turn, y + (rest ? gap : -gap)],
+        [turn, y - gap],
+        [right, y - gap],
+      ].filter((q, i, all) => !i || q[0] !== all[i - 1][0] || q[1] !== all[i - 1][1]);
+    }
+    const string = threadPath(stops, 0.5);
     for (let j = 0; j < solid; j++) prs.add(...xy(j), navy, 0.56 * stride);
     prs.back = () => {
       for (let j = solid; j < circles; j++) ring(...xy(j), stride * 0.265, ink, 2.5);
@@ -837,6 +961,7 @@ function compose(canvas, d) {
             min(9, 1000 / min(changed, 620)),
             88 * cos(a),
             88 * sin(a),
+            ((a + PI / 2) / TAU) % 1,
           );
         }
         offset += span;
@@ -855,27 +980,38 @@ function compose(canvas, d) {
       d.pairs.length,
       d.pairs.length === 1 ? 'shared path' : 'shared paths',
       num(d.editors) + ' SESSIONS',
-      'Each line joins one file across two rankings by editing sessions.',
+      'Each line joins one file across two rankings by editing sessions. Gold marks the largest change.',
       false,
       'left',
       11.3,
       170,
-      line(843, 671, 843, 219),
+      (u) => weave(swing, u),
       4,
     );
     const order = pairs.slice().sort((a, b) => b[1] - a[1]),
       rank = (i) => (pairs.length === 1 ? 450 : 222 + (445 * i) / (pairs.length - 1));
-    shared.back = () => {
-      dot(1095, 450, 380, green);
-      dot(1095, 450, 347, ink);
-      dot(1095, 450, 330, paper);
-    };
-    pairs.forEach((v, i) =>
-      shared.add(871, rank(i), i % 2 ? rust : navy, 2.6, 447, rank(order.indexOf(v)) - rank(i)),
+    const target = pairs.map((v) => order.indexOf(v));
+    // The line follows the file with the largest change of rank.
+    const swing = seq(pairs.length).reduce(
+      (best, i) => (Math.abs(target[i] - i) > Math.abs(target[best] - best) ? i : best),
+      0,
     );
+    function weave(i, u) {
+      return [871 + 447 * u, lerp(rank(i), rank(target[i]), u * u * (3 - 2 * u))];
+    }
+    shared.top = true;
+    shared.weight = 4.4;
+    shared.lens = [380, 347, 330];
+    pairs.forEach((v, i) => {
+      for (let j = 0; j < 14; j++) {
+        const [x, y] = weave(i, j / 14),
+          [u, w] = weave(i, (j + 1) / 14);
+        shared.add(x, y, i % 2 ? rust : navy, 2.6, u - x, w - y, j / 13);
+      }
+    });
     shared.front = () => {
-      text('Codex', 872, 186, navy, 29);
-      text('Claude Code', 1320, 186, rust, 29, 'right');
+      text('Codex', 980, 190, navy, 29, 'center');
+      text('Claude Code', 1186, 190, rust, 29, 'center');
     };
   }
   if (d.pulls?.opened) {
@@ -894,11 +1030,7 @@ function compose(canvas, d) {
       (u) => polar(1098, 450, 213, -PI / 2 + TAU * u),
       4,
     );
-    annual.back = () => {
-      dot(1098, 450, 390, green);
-      dot(1098, 450, 352, ink);
-      dot(1098, 450, 334, paper);
-    };
+    annual.lens = [390, 352, 334];
     pr.months.forEach((n, m) => {
       for (let j = 0; j < min(42, n); j++) {
         const a = (TAU * (m + 0.06 + (0.88 * (j % 21)) / max(1, min(n, 21) - 1))) / 12 - PI / 2;
@@ -908,6 +1040,7 @@ function compose(canvas, d) {
           3,
           17 * cos(a),
           17 * sin(a),
+          (a + PI / 2) / TAU,
         );
       }
     });
@@ -927,9 +1060,19 @@ function compose(canvas, d) {
     'right',
     2.23,
     668,
-    line(112, 660, 856, 660),
+    (u) => shore(511, 448, 1.11, u - 0.25),
     5.5,
   );
+  // The last route becomes the shoreline of the finished Garden.
+  end.morph = true;
+  const groveAt = (t) => {
+    const k = E(end.start - 0.72, end.start + 1.48, t);
+    return [lerp(1098, 511, k), lerp(513, 448, k), 0.35 + 0.76 * k, k];
+  };
+  end.lineAt = (t) => {
+    const [x, y, size] = groveAt(t);
+    return seq(samples + 1).map((i) => shore(x, y, size, i / samples - 0.25));
+  };
   const firstOak = treesOnFilm[0],
     lastOak = treesOnFilm.at(-1);
   function sceneAt(t) {
@@ -943,7 +1086,7 @@ function compose(canvas, d) {
     const u = a === b ? 0 : seg(t, b.start - 0.83, b.start + 0.83);
     return { a, b, k: E(0, 1, u), u };
   }
-  function paint(x, y, col, w, dx, dy) {
+  function paint({ x, y, col, w, dx, dy }) {
     if (w < 0.1) return;
     if (Math.abs(dx) + Math.abs(dy) < 0.08) return dot(x, y, w * 0.5, col);
     c.lineWidth = w;
@@ -953,26 +1096,34 @@ function compose(canvas, d) {
     c.lineTo(x + dx, y + dy);
     c.stroke();
   }
-  function growForest(t, a, b, k, alpha) {
-    if (alpha <= 0.001) return;
-    const view = mix(a.camera || b.camera, b.camera || a.camera, k);
-    const [wx, wy, sx, sy, z] = view;
-    const color = blend(ink, paper, lerp(a.light ? 0 : 1, b.light ? 0 : 1, k));
-    const phase = treesOnFilm.map((p) => E(p.start - 0.12, p.start + 1.8, t));
+  // One camera serves the rail, the trees and the thread.
+  function forestAt(t) {
+    const { a, b, k } = sceneAt(t);
+    const near = a.camera || b.camera ? [a, b] : [firstOak, firstOak];
+    const [wx, wy, sx, sy, z] = mix(near[0].camera || near[1].camera, near[1].camera || near[0].camera, k);
     const tip =
       lerp(woods[0].root - 205, woods[0].root, E(firstOak.start - 0.67, firstOak.start + 0.26, t)) +
       (woods.length > 1 ? 438 * E(treesOnFilm[1].start - 0.67, treesOnFilm[1].start + 0.3, t) : 0) +
       max(0, woods.length - 2) * 438 * E(lastOak.start - 0.51, lastOak.start + 1, t);
-    const origin = wx + (t - firstOak.start) * 0.42;
+    return { wy, sx, sy, z, tip, origin: wx + (t - firstOak.start) * 0.42 };
+  }
+  function railAt(t) {
+    const { wy, sx, sy, z, tip, origin } = forestAt(t);
+    const west = min(tip - 40, origin - (sx + 60) / z);
+    return seq(samples + 1).map((j) => {
+      const x = lerp(west, tip, j / samples);
+      return [sx + (x - origin) * z, sy + (L.bank(x) - wy) * z];
+    });
+  }
+  function growForest(t, a, b, k, alpha) {
+    if (alpha <= 0.001) return;
+    const { wy, sx, sy, z, origin } = forestAt(t);
+    const color = blend(ink, paper, lerp(a.light ? 0 : 1, b.light ? 0 : 1, k));
+    const phase = treesOnFilm.map((p) => E(p.start - 0.12, p.start + 1.8, t));
     layer(alpha, () => {
       c.translate(sx, sy);
       c.scale(z, z);
       c.translate(-origin, -wy);
-      const rail = seq(181).map((j) => {
-        const x = tip - 2700 * (1 - j / 180);
-        return [x, L.bank(x)];
-      });
-      stroke(rail, color, 4 / z);
       woods.forEach((tree, i) => {
         const stage =
           i < 2
@@ -981,14 +1132,15 @@ function compose(canvas, d) {
         if (stage) L.drawDiagram(tree, 1.15 * stage, lerp(a.light ? 0 : 1, b.light ? 0 : 1, k), color);
       });
     });
-    return [sx + (tip - origin) * z, sy + (L.bank(tip) - wy) * z];
   }
-  function grove(t, amount) {
-    const growth = E(end.start - 0.72, end.start + 1.48, t);
-    const x = lerp(1098, 511, growth),
-      y = lerp(513, 448, growth);
+  function grove(t, amount, drawLine) {
+    const [x, y, size, growth] = groveAt(t);
     layer(amount, () => {
-      if (growth > 0) layer(growth, () => plate(x, y, 0.35 + 0.76 * growth));
+      if (growth > 0) layer(E(0, 0.35, growth), () => plate(x, y, size));
+    });
+    // The line lies on the island and below the trees.
+    drawLine?.();
+    layer(amount, () => {
       const pioneers = min(5, positions.length);
       positions.forEach((p, i) => {
         const xx = (p.x - 465) * 1.11,
@@ -1007,84 +1159,172 @@ function compose(canvas, d) {
       });
     });
   }
-  function draw(t) {
+  for (const p of pages) {
+    p.line = seq(samples + 1).map((i) => p.route(i / samples));
+    // Rows wait for the line to reach their height.
+    if (p.byRow)
+      for (const m of p.marks) {
+        const j = p.line.findIndex(([, y]) => y >= m.y - (m.dy ? 14 : 0));
+        m.cue = (j < 0 ? samples : j) / samples;
+      }
+  }
+  const thread = createThread(
+    pages,
+    pages.map((p, i) => ({ start: i ? p.start - 0.83 : 0, end: p.start + (i ? (p === end ? 0.5 : 1.58) : 2) })),
+    E,
+  );
+  // Marks keep their place in the queue. Extra marks grow from the line or return to it.
+  const trips = pages.map((p, i) => {
+    if (!i)
+      return thread.plan(
+        0,
+        p.marks.map((m) => {
+          const j = max(0, p.line.findIndex(([x]) => x >= m.x));
+          m.cue = j / samples;
+          return [{ ...m, y: p.line[j][1], w: 0, col: gold }, m];
+        }),
+      );
+    const old = pages[i - 1];
+    return thread.plan(
+      i,
+      seq(max(old.marks.length, p.marks.length)).map((j) => {
+        const from = old.marks[j],
+          to = p.marks[j];
+        const seat = (line, col) => {
+          const [x, y] = line[(j * 37) % (samples + 1)];
+          return { x, y, col, w: 0, dx: 0, dy: 0 };
+        };
+        return [from || seat(old.line, to.col), to || { ...seat(p.line, from.col), cue: ((j * 37) % 241) / 241 }];
+      }),
+    );
+  });
+  // Change the light with a wave of printed color. The new sheet covers its own headline first.
+  function wave(u, side, light, paintSheet) {
+    const sweep = E(0.03, 0.94, u);
+    const area = (lag) => {
+      const far = side > 0 ? -500 : 2100;
+      const front = seq(47).map((j) => {
+        const y = -20 + j * 20.5;
+        const x =
+          lerp(-330, 1930, sweep) -
+          lag * sin(PI * sweep) +
+          118 * sin(y * 0.0062 + 2.6 * u + 0.5) +
+          34 * sin(y * 0.017 - 3.1 * u);
+        return [side > 0 ? x : 1600 - x, y];
+      });
+      return [...front, [far, 960], [far, -60]];
+    };
+    stroke(area(0), null, 0, light ? coral : '#75504b');
+    stroke(area(34), null, 0, light ? gold : '#28564b');
+    c.save();
+    c.beginPath();
+    for (const q of area(74)) c.lineTo(...q);
+    c.closePath();
+    c.clip();
+    paintSheet();
+    c.restore();
+  }
+  function backdrop({ a, b, k, u }, t) {
+    if (a.light === b.light) {
+      const drift = t - lerp(a.at, b.at, k);
+      return L.terrain(
+        lerp(a.skyTime, b.skyTime, k) + 0.042 * drift,
+        { x: lerp(a.x, b.x, k) + 11 * drift, zoom: 1.65 },
+        lerp(a.depth, b.depth, k),
+        +!b.light,
+      );
+    }
+    const side = b.side === 'right' ? -1 : 1;
+    const sheet = (p, push) =>
+      L.terrain(
+        p.skyTime + 0.042 * (t - p.at),
+        { x: p.x + 11 * (t - p.at) - side * push, zoom: 1.65 },
+        p.depth,
+        +!p.light,
+      );
+    sheet(a, 210 * k);
+    wave(u, side, b.light, () => sheet(b, -210 * (1 - k)));
+  }
+  // Open and close the round page as an iris. The paper stays opaque.
+  function iris({ a, b, k }, t) {
+    const page = b.lens ? b : a.lens ? a : null;
+    if (!page) return;
+    const size = a.lens && b.lens ? 1 : b.lens ? 0.03 + 0.97 * E(0.05, 0.95, k) : 1 - 0.9 * E(0, 0.6, k);
+    // The last iris closes on the young grove.
+    const [x, y] = !b.lens && b === end ? mix([1097, 450], groveAt(t), E(0, 0.6, k)) : [1097, 450];
+    const radii = a.lens && b.lens ? mix(a.lens, b.lens, k) : page.lens;
+    layer(a.lens && b.lens ? 1 : b.lens ? E(0.02, 0.1, k) : 1 - E(0.5, 0.6, k), () =>
+      radii.forEach((r, i) => dot(x, y, r * size, [green, ink, paper][i])),
+    );
+  }
+  // Every exposure inside one frame shows the number for that frame.
+  function draw(t, count = t) {
     t = Math.max(0, Math.min(duration, t));
-    const { a, b, k, u } = sceneAt(t),
-      start = E(0, 1.45, t);
-    const time = lerp(a.skyTime, b.skyTime, k) + 0.042 * (t - lerp(a.at, b.at, k));
-    const field = lerp(a.x, b.x, k) + 11 * (t - lerp(a.at, b.at, k));
-    const dark = lerp(a.light ? 0 : 1, b.light ? 0 : 1, k);
+    const scene = sceneAt(t),
+      { a, b, k, u } = scene;
     c.setTransform(canvas.width / 1600, 0, 0, canvas.height / 900, 0, 0);
     c.lineCap = 'round';
     c.lineJoin = 'round';
-    L.terrain(time, { x: field, zoom: 1.65 }, lerp(a.depth, b.depth, k), dark);
+    backdrop(scene, t);
     const alphaA = 1 - E(0.07, 0.43, u),
       alphaB = E(0.57, 0.93, u);
-    layer((1 - k) * start, a.back);
-    layer(k, b.back);
-    const treeAlpha = lerp(+!!a.camera, +!!b.camera, k);
-    const tip = growForest(t, a, b, k, treeAlpha);
-    const age = (p) => 0.28 + 0.72 * E(p.start + 0.44, p.start + p.span - 0.83, t);
-    const route = (v) => mix(a.route(v), b.route(v), k);
-    const head = lerp(age(a), age(b), k);
-    const target = tip ? mix(route(head), tip, treeAlpha) : route(head);
-    const weight = (1 - treeAlpha) * (1 - E(end.start + 0.28, end.start + 2.15, t));
-    if (weight > 0.002) {
-      const path = seq(76).map((i) => route((head * i) / 75));
-      path.push(target);
-      stroke(path, ink, 8.5 * weight);
-      stroke(path, gold, 4.4 * weight);
-    }
-    const marks = a.marks,
-      next = b.marks,
-      n = max(marks.length, next.length);
-    const base = tip || target;
-    for (let i = 0; i < n; i++) {
-      const m = marks[i],
-        q = next[i];
-      if (!m && !q) continue;
-      const s = m || { x: base[0], y: base[1], w: 0, col: q.col, dx: 0, dy: 0 };
-      const e = q || { x: base[0], y: base[1], w: 0, col: s.col, dx: 0, dy: 0 };
-      const mixBy = a === b ? 0 : E((0.12 * (i % 43)) / 43, 0.88 + (0.12 * (i % 43)) / 43, u);
-      let x = lerp(s.x, e.x, mixBy),
-        y = lerp(s.y, e.y, mixBy) - sin(PI * mixBy) * (31 + 25 * sin(i * 2.4));
-      if (t < 1.45) {
-        x = lerp(target[0], x, start);
-        y = lerp(target[1], y, start);
+    iris(scene, t);
+    if (a !== b) layer(1 - E(0.05, 0.5, u), a.back);
+    layer(a === b ? E(0, 1.45, t) : E(0.45, 0.95, u), b.back);
+    growForest(t, a, b, k, lerp(+!!a.camera, +!!b.camera, k));
+    const route = thread.at(t);
+    const drawLine = () => {
+      stroke(route.points, ink, route.weight + 4.2);
+      stroke(route.points, gold, route.weight);
+    };
+    const closing = b === end,
+      above = a.top || b.top;
+    if (!above && !closing) drawLine();
+    // A trip can finish after the page change, so ask the thread for the current leg.
+    for (const trip of trips[route.i]) {
+      if (t >= trip.land) paint(trip.q);
+      else if (t <= trip.leave) paint(trip.p);
+      else {
+        const m = thread.place(trip, t);
+        paint({ ...m, col: blend(trip.p.col, trip.q.col, E(0.2, 0.9, m.v)) });
       }
-      paint(
-        x,
-        y,
-        blend(s.col, e.col, mixBy),
-        lerp(s.w, e.w, mixBy) * start,
-        lerp(s.dx, e.dx, mixBy),
-        lerp(s.dy, e.dy, mixBy),
-      );
     }
-    if (a === end || b === end || a.id === 'orbit' || b.id === 'orbit') {
+    if (above && !closing) drawLine();
+    if (closing || a.id === 'orbit' || b.id === 'orbit') {
       const has = (p) => (p === end || p.id === 'orbit' ? 1 : 0);
-      grove(t, lerp(has(a), has(b), k));
+      grove(t, lerp(has(a), has(b), k), closing ? drawLine : null);
     }
     const marker = 1 - E(end.start + 0.8, end.start + 2.16, t);
-    dot(...target, 16 * marker, ink);
-    dot(...target, 12 * marker, gold);
-    function titles(p, m) {
+    dot(...route.head, 16 * marker, ink);
+    dot(...route.head, 12 * marker, gold);
+    function titles(p, m, labels) {
       if (p.compact) {
         layer(m, () => {
-          text(p.value, 92, 145, paper, 119, 'left', 735, 498, -0.06);
+          text(tally(p, count), 92, 145, paper, 119, 'left', 735, 498, -0.06);
           text(p.label, 97, 198, paper, 44);
-          p.front();
         });
-      } else headline(p, m);
+      } else headline(p, m, count);
+      layer(labels, p.front);
     }
-    titles(a, alphaA * E(0.05, 0.76, t));
-    titles(b, alphaB);
+    if (a !== b) titles(a, alphaA, alphaA);
+    // The first frame already shows the year. Later labels arrive with their marks.
+    const opening = a === b && a === year;
+    titles(
+      b,
+      a !== b ? alphaB : opening ? E(-0.35, 0.5, t) : 1,
+      opening ? E(0.4, 1.2, t) : E(b.start + 0.55, b.start + 1.2, t),
+    );
     flight(t, 0, 4.82, [340, 166], [1500, 164], 65, 8, gold);
     flight(t - island.start, 0.09, 3.55, [583, 229], [1705, 221], 104, 8, ink);
     if (firstOak) flight(t - firstOak.start, 1.15, 4.01, [948, 150], [1730, 180], 69, 8, ink);
     flight(t - end.start, 1.6, 4.95, [384, 291], [1577, 157], 126, 8, ink);
     c.drawImage(L.grain, 0, 0, 1600, 900);
   }
+  // Pixels that the head crosses in one frame at 1920 px. The player uses it for motion blur.
+  const speed = (t, frame) => {
+    const [p, q] = [t - frame / 2, t + frame / 2].map((v) => thread.at(max(0, min(duration, v))).head);
+    return 1.2 * Math.hypot(q[0] - p[0], q[1] - p[1]);
+  };
   return {
     duration,
     pages: pages.map(({ id, title, value, label, sub, visual, start, span, at }) => ({
@@ -1099,5 +1339,7 @@ function compose(canvas, d) {
       at: +at.toFixed(2),
     })),
     draw,
+    speed,
+    head: (t) => thread.at(t).head,
   };
 }

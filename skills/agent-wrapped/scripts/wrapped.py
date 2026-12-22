@@ -111,7 +111,7 @@ def player(data):
     encoded = json.dumps(data, separators=(",", ":"), allow_nan=False).replace("<", r"\u003c")
     font = base64.b64encode((ASSETS / "dm-sans.woff2").read_bytes()).decode()
     src = "\n".join(
-        (ASSETS / f).read_text(encoding="utf8") for f in ["garden.js", "landscape.js", "story.js"]
+        (ASSETS / f).read_text(encoding="utf8") for f in ["garden.js", "landscape.js", "thread.js", "story.js"]
     )
     html = (ASSETS / "player.html").read_text(encoding="utf8")
     return html.replace("@@FONT@@", font).replace("@@SOURCE@@", src).replace("@@DATA@@", encoded)
@@ -173,7 +173,7 @@ def encode(page, out, seconds, width, fps):
         try:
             for j in range(0, frames, 6):
                 times = [i / fps for i in range(j, min(j + 6, frames))]
-                batch = page.evaluate("([ts,w])=>ts.map(t=>frame(t,w))", [times, width])
+                batch = page.evaluate("([ts,w,fps])=>ts.map(t=>frame(t,w,fps))", [times, width, fps])
                 for encoded in batch:
                     proc.stdin.write(base64.b64decode(encoded))
                 if j % (fps * 6) == 0:
